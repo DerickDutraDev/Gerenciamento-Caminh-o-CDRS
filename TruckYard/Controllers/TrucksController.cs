@@ -39,6 +39,7 @@ public class TrucksController : ControllerBase
             Model = t.Model,
             DriverName = t.DriverName,
             Status = t.Status.ToString(),
+            LastUpdate = t.LastUpdate,
             IsInYard = t.IsInYard,
             Cargos = t.Cargos.Select(c => new CargoDto
             {
@@ -77,6 +78,7 @@ public class TrucksController : ControllerBase
             Model = t.Model,
             DriverName = t.DriverName,
             Status = t.Status.ToString(),
+            LastUpdate = t.LastUpdate,
             IsInYard = t.IsInYard,
             Cargos = t.Cargos.Select(c => new CargoDto
             {
@@ -117,6 +119,7 @@ public class TrucksController : ControllerBase
             Model = t.Model,
             DriverName = t.DriverName,
             Status = t.Status.ToString(),
+            LastUpdate = t.LastUpdate,
             IsInYard = t.IsInYard,
             Cargos = t.Cargos.Select(c => new CargoDto
             {
@@ -219,4 +222,5 @@ public class TrucksController : ControllerBase
         return Ok("Truck removed");
     }
 }
+
 

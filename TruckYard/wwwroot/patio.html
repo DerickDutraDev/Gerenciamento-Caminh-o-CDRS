@@ -1,7 +1,7 @@
 ﻿<!doctype html>
-<html>
+<html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Pátio — TruckYard</title>
     <link rel="stylesheet" href="/styles/patio.css" />
 </head>
@@ -11,7 +11,7 @@
             <h1>Pátio — Caminhões</h1>
             <div class="controls">
                 <button id="refresh">Atualizar</button>
-                <button id="open-dashboard">Dashboard</button>
+                <button id="open-dashboard">Consultar painel</button>
             </div>
         </div>
 
@@ -50,12 +50,12 @@
                         <div class="form-row">
                             <input id="newDriver" placeholder="Motorista" />
                             <select id="newStatus">
-                                <option value="Available">Available</option>
-                                <option value="InYard">InYard</option>
-                                <option value="Loading">Loading</option>
-                                <option value="Unloading">Unloading</option>
-                                <option value="InTransit">InTransit</option>
-                                <option value="Maintenance">Maintenance</option>
+                                <option value="Available">Disponível</option>
+                                <option value="InYard">No pátio</option>
+                                <option value="Loading">Em carregamento</option>
+                                <option value="Unloading">Em descarga</option>
+                                <option value="InTransit">Em trânsito</option>
+                                <option value="Maintenance">Em manutenção</option>
                             </select>
                         </div>
                         <button id="createTruck" class="btn">Criar caminhão</button>
@@ -65,7 +65,9 @@
         </div>
     </div>
 
+    <script src="/scripts/status.js"></script>
     <script src="/scripts/patio.js"></script>
 </body>
 </html>
+
 

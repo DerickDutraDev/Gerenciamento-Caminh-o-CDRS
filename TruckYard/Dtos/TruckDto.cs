@@ -9,8 +9,10 @@ public class TruckDto
     public string Model { get; set; } = "";
     public string DriverName { get; set; } = "";
     public string Status { get; set; } = "";
+    public DateTime? LastUpdate { get; set; }
     public bool IsInYard { get; set; }
 
     public List<CargoDto>? Cargos { get; set; } 
     public List<MovementDto>? Movements { get; set; } 
 }
+

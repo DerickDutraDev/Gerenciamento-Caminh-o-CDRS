@@ -74,7 +74,7 @@ async function loadOverview() {
           <div class="n">${data.inYard}</div>
         </div>
         <div class="stat">
-          <div class="small">Carregando</div>
+          <div class="small">Em carregamento</div>
           <div class="n">${data.loading}</div>
         </div>
         <div class="stat">
@@ -108,7 +108,7 @@ async function loadTrucks() {
             el.innerHTML = `
           <div>
             <div class="plate">${t.plate} <span class="badge">${t.driverName || '—'}</span></div>
-            <div class="meta">${t.model} • ${t.status} • Últ: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
+            <div class="meta">${t.model} • ${statusLabels[t.status]} • Atualizado em ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
           </div>
           <div class="mini-actions">
             <button class="btn small view" data-id="${t.id}">Ver</button>
@@ -153,7 +153,7 @@ async function selectTruck(id) {
         d.innerHTML = `
         <div class="plate">${truck.plate} <span class="small">#${truck.id}</span></div>
         <div class="meta">${truck.model} • ${truck.driverName}</div>
-        <div class="small" style="margin-top:8px">Status: ${truck.status} • IsInYard: ${truck.isInYard}</div>
+        <div class="small" style="margin-top:8px">Situação: ${statusLabels[truck.status]}</div>
 
         <h4 style="margin-top:16px">Cargas</h4>
         <div id="cargos">${truck.cargos.length ? truck.cargos.map(c => `<div class="small">${c.description} — ${c.weightKg}kg</div>`).join('') : '<div class="hint">Nenhuma carga</div>'}</div>
@@ -242,5 +242,6 @@ document.getElementById('backBtn').addEventListener('click', () => location.href
     await loadTrucks();
     await loadMovements();
 })();
+
 
 
