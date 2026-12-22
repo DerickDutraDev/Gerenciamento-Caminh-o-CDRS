@@ -93,7 +93,7 @@ function renderYard(trucks) {
     <div class="truck" data-id="${t.id}">
       <div>
         <div><b>${t.plate}</b> — ${t.model}</div>
-        <div class="meta">Motorista: ${t.driverName} • Status: ${t.status}</div>
+        <div class="meta">Motorista: ${t.driverName} • Status: ${statusLabels[t.status]}</div>
         <div class="small">Última atualização: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
       </div>
       <div class="actions">
@@ -113,7 +113,7 @@ window.selectTruck = async function (id) {
         document.getElementById('selected-info').innerHTML = `
         <div><b>${t.plate}</b> — ${t.model}</div>
         <div class="small">Motorista: ${t.driverName}</div>
-        <div class="small">Status: ${t.status}</div>
+        <div class="small">Status: ${statusLabels[t.status]}</div>
         <div style="margin-top:12px">
           <button onclick="openEdit(${t.id})" class="btn">Editar</button>
           <button onclick="deleteTruck(${t.id})" style="background:#db5245">Remover</button>
@@ -175,12 +175,12 @@ window.openEdit = async function (id) {
           <div class="form-row">
             <input id="editDriver" value="${t.driverName}" placeholder="Motorista"/>
             <select id="editStatus">
-              <option ${t.status === 'Available' ? 'selected' : ''}>Available</option>
-              <option ${t.status === 'InYard' ? 'selected' : ''}>InYard</option>
-              <option ${t.status === 'Loading' ? 'selected' : ''}>Loading</option>
-              <option ${t.status === 'Unloading' ? 'selected' : ''}>Unloading</option>
-              <option ${t.status === 'InTransit' ? 'selected' : ''}>InTransit</option>
-              <option ${t.status === 'Maintenance' ? 'selected' : ''}>Maintenance</option>
+              <option value='Available' ${t.status === 'Available' ? 'selected' : ''}>Disponível</option>
+              <option value='InYard' ${t.status === 'InYard' ? 'selected' : ''}>No pátio</option>
+              <option value='Loading' ${t.status === 'Loading' ? 'selected' : ''}>Em carregamento</option>
+              <option value='Unloading' ${t.status === 'Unloading' ? 'selected' : ''}>Em descarga</option>
+              <option value='InTransit' ${t.status === 'InTransit' ? 'selected' : ''}>Em trânsito</option>
+              <option value='Maintenance' ${t.status === 'Maintenance' ? 'selected' : ''}>Em manutenção</option>
             </select>
           </div>
           <div style="margin-top:12px">
@@ -421,4 +421,5 @@ document.getElementById('open-dashboard').addEventListener('click', () => locati
 
 // Inicialização
 fetchYard();
+
 
