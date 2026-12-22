@@ -17,9 +17,17 @@ public class Truck
 
     public bool IsInYard { get; set; } = false;
 
+    public bool CanRegister(MovementType type) => type switch
+    {
+        MovementType.Entry => !IsInYard,
+        MovementType.Exit => IsInYard,
+        _ => false
+    };
+
     public DateTime? LastUpdate { get; set; }
 
     public ICollection<Cargo> Cargos { get; set; } = new List<Cargo>();
     public ICollection<Movement> Movements { get; set; } = new List<Movement>();
     public ICollection<Nfe> NFes { get; set; } = new List<Nfe>();
 }
+

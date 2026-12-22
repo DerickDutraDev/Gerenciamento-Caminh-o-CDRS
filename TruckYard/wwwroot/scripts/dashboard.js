@@ -1,4 +1,4 @@
-const api = {
+ï»¿const api = {
     dashboard: '/api/dashboard',
     patio: '/api/trucks/patio',
     trucks: '/api/trucks',
@@ -37,7 +37,7 @@ function setLoading(button, isLoading) {
     }
 }
 
-// Adicionar spinner CSS se não existir
+// Adicionar spinner CSS se nÃ£o existir
 if (!document.querySelector('style#spinner-dash')) {
     const style = document.createElement('style');
     style.id = 'spinner-dash';
@@ -70,7 +70,7 @@ async function loadOverview() {
           <div class="n">${data.totalTrucks}</div>
         </div>
         <div class="stat">
-          <div class="small">No Pátio</div>
+          <div class="small">No PÃ¡tio</div>
           <div class="n">${data.inYard}</div>
         </div>
         <div class="stat">
@@ -78,11 +78,11 @@ async function loadOverview() {
           <div class="n">${data.loading}</div>
         </div>
         <div class="stat">
-          <div class="small">Em trânsito</div>
+          <div class="small">Em trÃ¢nsito</div>
           <div class="n">${data.inTransit}</div>
         </div>
         <div class="stat">
-          <div class="small">Manutenção</div>
+          <div class="small">ManutenÃ§Ã£o</div>
           <div class="n">${data.maintenance}</div>
         </div>
       `;
@@ -94,12 +94,12 @@ async function loadOverview() {
 async function loadTrucks() {
     try {
         const res = await fetch(api.patio);
-        if (!res.ok) throw new Error('Falha ao carregar caminhões');
+        if (!res.ok) throw new Error('Falha ao carregar caminhÃµes');
         const trucks = await res.json();
         const list = document.getElementById('truckList');
         list.innerHTML = '';
         if (!trucks.length) {
-            list.innerHTML = `<div class="hint">Nenhum caminhão no pátio</div>`;
+            list.innerHTML = `<div class="hint">Nenhum caminhÃ£o no pÃ¡tio</div>`;
             return;
         }
         for (const t of trucks) {
@@ -107,8 +107,8 @@ async function loadTrucks() {
             el.className = 'truck-item';
             el.innerHTML = `
           <div>
-            <div class="plate">${t.plate} <span class="badge">${t.driverName || '—'}</span></div>
-            <div class="meta">${t.model} • ${t.status} • Últ: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
+            <div class="plate">${t.plate} <span class="badge">${t.driverName || 'â€”'}</span></div>
+            <div class="meta">${t.model} â€¢ ${t.status} â€¢ Ãšlt: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
           </div>
           <div class="mini-actions">
             <button class="btn small view" data-id="${t.id}">Ver</button>
@@ -131,10 +131,11 @@ async function loadMovements() {
         if (!res.ok) throw new Error('Falha ao carregar movimentos');
         const mv = await res.json();
         const container = document.getElementById('movements');
-        const recent = mv.slice(-10).reverse();
+        const recent = mv.slice(0, 10);
+        if (!recent.length) { container.textContent = 'Nenhuma movimentaÃ§Ã£o registrada.'; return; }
         container.innerHTML = recent.map(m => `
         <div class="nfe-item">
-          <div><b>${m.type}</b> — Truck #${m.truckId}</div>
+          <div><b>${m.type === 'Entry' ? 'Entrada' : 'SaÃ­da'}</b> â€” ${m.plate}</div>
           <div class="small">${new Date(m.timestamp).toLocaleString()}</div>
         </div>
       `).join('');
@@ -146,16 +147,16 @@ async function loadMovements() {
 async function selectTruck(id) {
     try {
         const res = await fetch(`${api.trucks}/${id}`);
-        if (!res.ok) throw new Error('Falha ao carregar detalhes do caminhão');
+        if (!res.ok) throw new Error('Falha ao carregar detalhes do caminhÃ£o');
         const truck = await res.json();
         const d = document.getElementById('truckDetails');
         d.innerHTML = `
         <div class="plate">${truck.plate} <span class="small">#${truck.id}</span></div>
-        <div class="meta">${truck.model} • ${truck.driverName}</div>
-        <div class="small" style="margin-top:8px">Status: ${truck.status} • IsInYard: ${truck.isInYard}</div>
+        <div class="meta">${truck.model} â€¢ ${truck.driverName}</div>
+        <div class="small" style="margin-top:8px">Status: ${truck.status} â€¢ IsInYard: ${truck.isInYard}</div>
 
         <h4 style="margin-top:16px">Cargas</h4>
-        <div id="cargos">${truck.cargos.length ? truck.cargos.map(c => `<div class="small">${c.description} — ${c.weightKg}kg</div>`).join('') : '<div class="hint">Nenhuma carga</div>'}</div>
+        <div id="cargos">${truck.cargos.length ? truck.cargos.map(c => `<div class="small">${c.description} â€” ${c.weightKg}kg</div>`).join('') : '<div class="hint">Nenhuma carga</div>'}</div>
 
         <h4 style="margin-top:16px">NFe / Documentos</h4>
         <div id="nfeArea" class="nfe-list"><div class="hint">carregando...</div></div>
@@ -163,8 +164,6 @@ async function selectTruck(id) {
         <div class="upload-row">
           <input type="file" id="nfeFile" accept=".pdf,.png,.jpg,.jpeg"/>
           <button id="btnUpload" class="btn small">Enviar NFe</button>
-          <button id="btnEntry" class="btn small" style="background:var(--accent-2)">Registrar Entrada</button>
-          <button id="btnExit" class="btn small" style="background:var(--danger)">Registrar Saída</button>
         </div>
       `;
 
@@ -196,54 +195,7 @@ async function selectTruck(id) {
             }
         });
 
-        document.getElementById('btnEntry').addEventListener('click', async () => {
-            const btn = document.getElementById('btnEntry');
-            setLoading(btn, true);
-            try {
-                const r = await fetch(api.movements + '/entry', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ truckId: parseInt(id), notes: 'Entrada via dashboard' })
-                });
-                if (r.ok) {
-                    showToast('Entrada registrada com sucesso');
-                    loadTrucks();
-                    loadOverview();
-                    loadMovements();
-                } else {
-                    throw new Error('Erro ao registrar entrada');
-                }
-            } catch (error) {
-                showToast(error.message, 'error');
-            } finally {
-                setLoading(btn, false);
-            }
-        });
 
-        document.getElementById('btnExit').addEventListener('click', async () => {
-            if (!confirm('Registrar saída deste caminhão?')) return;
-            const btn = document.getElementById('btnExit');
-            setLoading(btn, true);
-            try {
-                const r = await fetch(api.movements + '/exit', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ truckId: parseInt(id), notes: 'Saída via dashboard' })
-                });
-                if (r.ok) {
-                    showToast('Saída registrada com sucesso');
-                    loadTrucks();
-                    loadOverview();
-                    loadMovements();
-                } else {
-                    throw new Error('Erro ao registrar saída');
-                }
-            } catch (error) {
-                showToast(error.message, 'error');
-            } finally {
-                setLoading(btn, false);
-            }
-        });
     } catch (error) {
         showToast(error.message, 'error');
     }
@@ -259,36 +211,16 @@ async function loadNFeList(truckId) {
             container.innerHTML = '<div class="hint">Nenhuma NFe enviada</div>';
             return;
         }
-        container.innerHTML = list.map(n => `
-        <div class="nfe-item">
-          <div>${n.fileName}</div>
-          <div>
-            <a class="btn small" href="${n.downloadUrl}" target="_blank">Baixar</a>
-            <button class="btn small" data-id="${n.id}" style="background:transparent;border:1px solid rgba(255,255,255,0.06)">Excluir</button>
-          </div>
-        </div>
-      `).join('');
-        // bind delete buttons
-        container.querySelectorAll('button[data-id]').forEach(b => {
-            b.addEventListener('click', async () => {
-                const id = b.dataset.id;
-                if (!confirm('Tem certeza que deseja excluir esta NFe?')) return;
-                setLoading(b, true);
-                try {
-                    const r = await fetch(`${api.nfe}/${id}`, { method: 'DELETE' });
-                    if (r.ok) {
-                        showToast('NFe excluída com sucesso');
-                        await loadNFeList(truckId);
-                    } else {
-                        throw new Error('Erro ao excluir NFe');
-                    }
-                } catch (error) {
-                    showToast(error.message, 'error');
-                } finally {
-                    setLoading(b, false);
-                }
-            });
-        });
+        container.replaceChildren();
+        for (const file of list) {
+            const row = document.createElement('div');
+            row.className = 'nfe-item';
+            const link = document.createElement('a');
+            link.href = file.downloadUrl;
+            link.textContent = file.fileName;
+            row.append(link);
+            container.append(row);
+        }
     } catch (error) {
         showToast(error.message, 'error');
     }
@@ -304,9 +236,11 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 
 document.getElementById('backBtn').addEventListener('click', () => location.href = '/patio.html');
 
-// Inicialização
+// InicializaÃ§Ã£o
 (async function () {
     await loadOverview();
     await loadTrucks();
     await loadMovements();
 })();
+
+

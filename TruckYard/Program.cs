@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+ï»¿using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using System.Text;
 
@@ -23,10 +23,17 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 var app = builder.Build();
 
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
+
+app.MapGet("/", () => Results.Redirect("/patio.html"));
 app.UseSwagger();
 app.UseSwaggerUI();
 
-// Arquivos estáticos (HTML, CSS, JS)
+// Arquivos estï¿½ticos (HTML, CSS, JS)
 app.UseStaticFiles();
 
 // Pasta de uploads
@@ -44,3 +51,4 @@ app.UseHttpsRedirection();
 app.MapControllers();
 
 app.Run();
+

@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.Mvc;
+Ôªøusing Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using TruckYard.Models;
 using TruckYard.Dtos;
@@ -26,7 +27,7 @@ public class NfeController : ControllerBase
 
         var truck = await _db.Trucks.FindAsync(truckId);
         if (truck == null)
-            return NotFound("Caminh„o n„o encontrado");
+            return NotFound("Caminh√£o n√£o encontrado");
 
         var folder = Path.Combine(_env.ContentRootPath, "uploads");
         if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
@@ -60,6 +61,15 @@ public class NfeController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("truck/{truckId}")]
+    public async Task<IActionResult> List(int truckId)
+    {
+        var files = await _db.Nfes.Where(n => n.TruckId == truckId)
+            .Select(n => new { n.Id, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
+            .ToListAsync();
+        return Ok(files);
+    }
+
     [HttpGet("download/{id}")]
     public async Task<IActionResult> Download(int id)
     {
@@ -72,3 +82,4 @@ public class NfeController : ControllerBase
         return File(fileBytes, "application/octet-stream", nfe.FileName);
     }
 }
+
