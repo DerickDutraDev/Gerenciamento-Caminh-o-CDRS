@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html>
 <head>
     <meta charset="UTF-8">
@@ -26,11 +26,11 @@
                 <div class="card" style="margin-top:12px">
                     <h3>Registrar Entrada / Saída</h3>
                     <div class="form-row">
-                        <input id="truckIdInput" placeholder="ID do caminhão (ex: 1)" />
-                        <button id="btn-entry" class="btn">Registrar Entrada</button>
-                        <button id="btn-exit" class="btn" style="background:#db5245">Registrar Saída</button>
+                        <label for="truckIdInput">Placa</label><select id="truckIdInput"></select>
+                        <button hidden id="btn-entry" class="btn">Registrar Entrada</button>
+                        <button hidden id="btn-exit" class="btn" style="background:#db5245">Registrar Saída</button>
                     </div>
-                    <div class="small">Você pode selecionar um caminhão na lista ou informar o ID manualmente.</div>
+                    <div class="small">Selecione a placa para ver a movimentação disponível.</div>
                 </div>
             </div>
 
@@ -68,3 +68,4 @@
     <script src="/scripts/patio.js"></script>
 </body>
 </html>
+

@@ -1,60 +1,38 @@
-# 🚚 Sistema de Gerenciamento de Caminhões - TruckYard
+﻿# TruckYard
 
-![Status](https://img.shields.io/badge/Status-Concluído-success)
-![.NET](https://img.shields.io/badge/.NET-9.0-purple)
-![Tests](https://img.shields.io/badge/Tests-Passing-green)
+Aplicação de portaria para registrar entradas e saídas pela placa, consultar o pátio e acompanhar cargas e documentos de cada veículo. A interface usa HTML e JavaScript, a API usa ASP.NET Core 10 e o banco é SQLite.
 
-Sistema desenvolvido para otimizar e gerenciar o fluxo logístico, focando no controle de entrada e saída de veículos e gestão de rotas.
+## Executar com Docker
 
-## 📋 Funcionalidades
+Com Docker e Compose disponíveis, execute na raiz do repositório:
 
-- **Controle de Pátio**: Monitoramento em tempo real da disponibilidade.
-- **Gerenciamento de Rotas**: Criação de rotas apenas para caminhões disponíveis.
-- **Gestão Fiscal**: Associação de NFEs às rotas.
-- **API Documentada**: Swagger integrado para exploração dos endpoints.
-
-## 🚀 Como Rodar o Projeto
-
-### Pré-requisitos
-- [.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
-
-### Instalação e Execução
-
-1. Clone o repositório:
-   ```bash
-   https://github.com/DerickDutraDev/Gerenciamento-Caminh-o-CDRS.git
-   cd truck-yard
-   ```
-
-2. Restaure as dependências:
-   ```bash
-   dotnet restore
-   ```
-
-3. Execute o projeto:
-   ```bash
-   dotnet run --project TruckYard/TruckYard.csproj
-   ```
-
-4. Acesse a documentação da API:
-   - Abra o navegador em `http://localhost:5000/swagger` (ou a porta indicada no terminal).
-
-## 🧪 Como Rodar os Testes
-
-Este projeto inclui testes unitários utilizando xUnit e Entity Framework Core InMemory.
-
-```bash
-dotnet test
+```sh
+git clone https://github.com/DerickDutraDev/Gerenciamento-Caminh-o-CDRS.git
+cd Gerenciamento-Caminh-o-CDRS
+docker compose up --build -d
 ```
 
-## 🛠️ Tecnologias
+Abra o [pátio](http://localhost:8080), o [dashboard](http://localhost:8080/dashboard.html) ou o [Swagger](http://localhost:8080/swagger). A primeira execução aplica as migrações. Os volumes `dados` e `notas` preservam o banco e os anexos após `docker compose down`. A variável `TRUCKYARD_PORT` permite escolher outra porta local.
 
-- **C# .NET 9.0**
-- **ASP.NET Core Web API**
-- **Entity Framework Core (SQLite)**
-- **xUnit** (Testes)
-- **HTML/CSS/JS** (Frontend básico)
+## Demonstração
 
-## 👨‍💻 Autor
+1. Cadastre a placa DEMO-01, o modelo e o motorista com status Available.
+2. Selecione DEMO-01 e registre a entrada. O veículo aparece no pátio.
+3. Abra os detalhes e adicione uma carga. No dashboard, selecione o veículo e anexe um documento de exemplo.
+4. Volte ao pátio, selecione a placa e registre a saída. Confira o histórico no dashboard.
 
-Desenvolvido por **Derick Dutra**.
+Antes, o operador precisava informar o ID para registrar a entrada. Agora escolhe a placa e vê a ação disponível. A API também valida a presença do veículo e grava o movimento e o novo estado na mesma transação.
+
+## Testes e entrega
+
+```sh
+docker build --target tests .
+```
+
+Para testar a integração, suba uma instância descartável e execute `pwsh -File scripts/Test-Integration.ps1`. O script cadastra dados de demonstração e verifica entradas, duplicidade, carga, saída e histórico pela API.
+
+O GitHub Actions executa os testes em pull requests e pushes na main. Uma tag como `v1.0.0` também publica a imagem validada pelo fluxo em `ghcr.io/derickdutradev/truckyard:v1.0.0`. A implantação pública depende da escolha de hospedagem e armazenamento persistente.
+
+## Escopo
+
+O cadastro de cargas e NF-e está associado ao caminhão. Planejamento de rotas com origem, destino e disponibilidade por viagem é um ciclo de produto separado.

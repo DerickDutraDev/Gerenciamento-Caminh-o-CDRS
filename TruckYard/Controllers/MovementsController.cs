@@ -35,7 +35,7 @@ public class MovementsController : ControllerBase
         var dtoList = list.Select(m => new MovementDto
         {
             Id = m.Id,
-            TruckId = m.TruckId,
+            TruckId = m.TruckId, Plate = m.Truck?.Plate,
             Type = m.Type.ToString(),
             Timestamp = m.Timestamp,
             Notes = m.Notes
@@ -53,63 +53,30 @@ public class MovementsController : ControllerBase
     [HttpPost("entry")]
     public async Task<IActionResult> RegisterEntry([FromBody] MovementEntryDto dto)
     {
-        var truck = await _db.Trucks.FindAsync(dto.TruckId);
-        if (truck == null) return NotFound("Truck not found");
-
-        truck.IsInYard = true;
-        truck.Status = TruckStatus.InYard;
-        truck.LastUpdate = DateTime.UtcNow;
-
-        var movement = new Movement
-        {
-            TruckId = truck.Id,
-            Type = MovementType.Entry,
-            Notes = dto.Notes,
-            Timestamp = DateTime.UtcNow
-        };
-
-        _db.Movements.Add(movement);
-        await _db.SaveChangesAsync();
-
-        var result = new MovementDto
-        {
-            Id = movement.Id,
-            TruckId = movement.TruckId,
-            Type = movement.Type.ToString(),
-            Timestamp = movement.Timestamp,
-            Notes = movement.Notes
-        };
-
-        return Ok(result);
+        return await Register(dto.TruckId, dto.Notes, MovementType.Entry);
     }
 
-    /// <summary>
-    /// Registra a saída de um caminhão do pátio.
-    /// Atualiza o status do caminhão para 'InTransit'.
-    /// </summary>
-    /// <param name="dto">Dados da saída.</param>
-    /// <returns>Dados da movimentação registrada.</returns>
     [HttpPost("exit")]
-    public async Task<IActionResult> RegisterExit([FromBody] MovementExitDto dto)
+    public Task<IActionResult> RegisterExit([FromBody] MovementExitDto dto)
+        => Register(dto.TruckId, dto.Notes, MovementType.Exit);
+
+    private async Task<IActionResult> Register(int truckId, string? notes, MovementType type)
     {
-        var truck = await _db.Trucks.FindAsync(dto.TruckId);
-        if (truck == null) return NotFound("Truck not found");
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        var truck = await _db.Trucks.FindAsync(truckId);
+        if (truck == null) return NotFound("Caminhão não encontrado.");
+        var entering = type == MovementType.Entry;
+        if (!truck.CanRegister(type))
+            return Conflict(entering ? "O caminhão já está no pátio." : "O caminhão já está fora do pátio.");
 
-        truck.IsInYard = false;
-        truck.Status = TruckStatus.InTransit;
-        truck.LastUpdate = DateTime.UtcNow;
-
-        var movement = new Movement
-        {
-            TruckId = truck.Id,
-            Type = MovementType.Exit,
-            Notes = dto.Notes,
-            Timestamp = DateTime.UtcNow
-        };
-
+        var now = DateTime.UtcNow;
+        truck.IsInYard = entering;
+        truck.Status = entering ? TruckStatus.InYard : TruckStatus.InTransit;
+        truck.LastUpdate = now;
+        var movement = new Movement { TruckId = truckId, Notes = notes, Timestamp = now, Type = type };
         _db.Movements.Add(movement);
         await _db.SaveChangesAsync();
-
+        await transaction.CommitAsync();
         var result = new MovementDto
         {
             Id = movement.Id,
@@ -122,3 +89,5 @@ public class MovementsController : ControllerBase
         return Ok(result);
     }
 }
+
+

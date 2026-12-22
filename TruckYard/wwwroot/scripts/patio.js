@@ -1,4 +1,4 @@
-const api = {
+Ôªøconst api = {
     trucks: '/api/trucks',
     patio: '/api/trucks/patio',
     movements: '/api/movements',
@@ -34,7 +34,7 @@ function setLoading(button, isLoading) {
     }
 }
 
-// Adicionar spinner CSS se n„o existir
+// Adicionar spinner CSS se n√£o existir
 if (!document.querySelector('style#spinner')) {
     const style = document.createElement('style');
     style.id = 'spinner';
@@ -59,10 +59,20 @@ async function fetchYard() {
     const refreshBtn = document.getElementById('refresh');
     setLoading(refreshBtn, true);
     try {
-        const res = await fetch(api.patio);
-        if (!res.ok) throw new Error('Falha ao carregar caminhıes');
+        const res = await fetch(api.trucks);
+        if (!res.ok) throw new Error('Falha ao carregar caminh√µes');
         const trucks = await res.json();
-        renderYard(trucks);
+        const picker = document.getElementById('truckIdInput');
+        const previous = picker.value;
+        picker.replaceChildren(new Option('Selecione a placa', ''));
+        for (const truck of trucks) {
+            const option = new Option(truck.plate, truck.id);
+            option.dataset.inside = String(truck.isInYard);
+            picker.add(option);
+        }
+        picker.value = previous;
+        updateActions();
+        renderYard(trucks.filter(truck => truck.isInYard));
     } catch (error) {
         showToast(error.message, 'error');
         console.error(error);
@@ -82,9 +92,9 @@ function renderYard(trucks) {
     root.innerHTML = trucks.map(t => `
     <div class="truck" data-id="${t.id}">
       <div>
-        <div><b>${t.plate}</b> ó ${t.model}</div>
-        <div class="meta">Motorista: ${t.driverName} ï Status: ${t.status}</div>
-        <div class="small">⁄ltima atualizaÁ„o: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
+        <div><b>${t.plate}</b> ‚Äî ${t.model}</div>
+        <div class="meta">Motorista: ${t.driverName} ‚Ä¢ Status: ${t.status}</div>
+        <div class="small">√öltima atualiza√ß√£o: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
       </div>
       <div class="actions">
         <button onclick="selectTruck(${t.id})">Ver detalhes</button>
@@ -98,10 +108,10 @@ function renderYard(trucks) {
 window.selectTruck = async function (id) {
     try {
         const res = await fetch(`${api.trucks}/${id}`);
-        if (!res.ok) throw new Error('Caminh„o n„o encontrado');
+        if (!res.ok) throw new Error('Caminh√£o n√£o encontrado');
         const t = await res.json();
         document.getElementById('selected-info').innerHTML = `
-        <div><b>${t.plate}</b> ó ${t.model}</div>
+        <div><b>${t.plate}</b> ‚Äî ${t.model}</div>
         <div class="small">Motorista: ${t.driverName}</div>
         <div class="small">Status: ${t.status}</div>
         <div style="margin-top:12px">
@@ -110,16 +120,17 @@ window.selectTruck = async function (id) {
         </div>
         <div style="margin-top:16px">
           <h4>Cargas</h4>
-          <div id="cargo-list">${t.cargos.map(c => `<div class="small">${c.description} ó ${c.weightKg}kg</div>`).join('') || '<div class="small">Nenhuma carga</div>'}</div>
+          <div id="cargo-list">${t.cargos.map(c => `<div class="small">${c.description} ‚Äî ${c.weightKg}kg</div>`).join('') || '<div class="small">Nenhuma carga</div>'}</div>
           <hr/>
           <div style="margin-top:12px">
-            <input id="newCargoDesc" placeholder="DescriÁ„o" class="small-input"/>
+            <input id="newCargoDesc" placeholder="Descri√ß√£o" class="small-input"/>
             <input id="newCargoWeight" placeholder="Peso kg" type="number" class="small-input"/>
             <button onclick="addCargo(${t.id})" class="btn">Adicionar carga</button>
           </div>
         </div>
       `;
         document.getElementById('truckIdInput').value = t.id;
+        updateActions();
     } catch (error) {
         showToast(error.message, 'error');
     }
@@ -128,7 +139,7 @@ window.selectTruck = async function (id) {
 window.openEdit = async function (id) {
     try {
         const res = await fetch(`${api.trucks}/${id}`);
-        if (!res.ok) throw new Error('Falha ao carregar dados do caminh„o');
+        if (!res.ok) throw new Error('Falha ao carregar dados do caminh√£o');
         const t = await res.json();
         const html = `
         <div>
@@ -148,7 +159,7 @@ window.openEdit = async function (id) {
             </select>
           </div>
           <div style="margin-top:12px">
-            <button onclick="saveEdit(${id})" class="btn">Salvar alteraÁıes</button>
+            <button onclick="saveEdit(${id})" class="btn">Salvar altera√ß√µes</button>
           </div>
         </div>
       `;
@@ -180,9 +191,9 @@ window.saveEdit = async function (id) {
             body: JSON.stringify(payload)
         });
         if (res.ok) {
-            showToast('Caminh„o atualizado com sucesso');
+            showToast('Caminh√£o atualizado com sucesso');
             fetchYard();
-            // Recarrega os detalhes do caminh„o
+            // Recarrega os detalhes do caminh√£o
             await selectTruck(id);
         } else {
             const error = await res.text();
@@ -196,15 +207,15 @@ window.saveEdit = async function (id) {
 };
 
 window.deleteTruck = async function (id) {
-    if (!confirm('Tem certeza que deseja remover este caminh„o? Esta aÁ„o n„o pode ser desfeita.')) return;
+    if (!confirm('Tem certeza que deseja remover este caminh√£o? Esta a√ß√£o n√£o pode ser desfeita.')) return;
     try {
         const res = await fetch(`/api/trucks/${id}`, { method: 'DELETE' });
         if (res.ok) {
-            showToast('Caminh„o removido com sucesso');
+            showToast('Caminh√£o removido com sucesso');
             fetchYard();
-            document.getElementById('selected-info').innerHTML = '<div class="small">Selecione um caminh„o para ver detalhes.</div>';
+            document.getElementById('selected-info').innerHTML = '<div class="small">Selecione um caminh√£o para ver detalhes.</div>';
         } else {
-            throw new Error('Erro ao remover caminh„o');
+            throw new Error('Erro ao remover caminh√£o');
         }
     } catch (error) {
         showToast(error.message, 'error');
@@ -214,7 +225,7 @@ window.deleteTruck = async function (id) {
 window.setStatus = async function (id, status) {
     try {
         const r = await fetch(`/api/trucks/${id}`);
-        if (!r.ok) throw new Error('Falha ao carregar caminh„o');
+        if (!r.ok) throw new Error('Falha ao carregar caminh√£o');
         const t = await r.json();
         const payload = {
             plate: t.plate,
@@ -263,21 +274,21 @@ window.registerEntry = async function (id) {
 };
 
 window.registerExit = async function (id) {
-    if (!confirm('Registrar saÌda deste caminh„o?')) return;
+    if (!confirm('Registrar sa√≠da deste caminh√£o?')) return;
     const btn = document.getElementById('btn-exit');
     setLoading(btn, true);
     try {
-        const payload = { truckId: id, notes: 'SaÌda registrada via UI' };
+        const payload = { truckId: id, notes: 'Sa√≠da registrada via UI' };
         const res = await fetch(api.movements + '/exit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
         if (res.ok) {
-            showToast('SaÌda registrada');
+            showToast('Sa√≠da registrada');
             fetchYard();
         } else {
-            throw new Error('Erro ao registrar saÌda');
+            throw new Error('Erro ao registrar sa√≠da');
         }
     } catch (error) {
         showToast(error.message, 'error');
@@ -289,8 +300,8 @@ window.registerExit = async function (id) {
 window.addCargo = async function (truckId) {
     const desc = document.getElementById('newCargoDesc').value;
     const weight = parseFloat(document.getElementById('newCargoWeight').value || 0);
-    if (!desc) return showToast('DescriÁ„o vazia', 'error');
-    if (weight <= 0) return showToast('Peso inv·lido', 'error');
+    if (!desc) return showToast('Descri√ß√£o vazia', 'error');
+    if (weight <= 0) return showToast('Peso inv√°lido', 'error');
 
     const btn = document.querySelector('#selected-info button[onclick^="addCargo"]');
     setLoading(btn, true);
@@ -318,7 +329,12 @@ window.addCargo = async function (truckId) {
     }
 };
 
-// Event Listeners
+function updateActions() {
+    const option = document.getElementById('truckIdInput').selectedOptions[0];
+    document.getElementById('btn-entry').hidden = !option?.value || option.dataset.inside === 'true';
+    document.getElementById('btn-exit').hidden = !option?.value || option.dataset.inside !== 'true';
+}
+document.getElementById('truckIdInput').addEventListener('change', updateActions);
 document.getElementById('refresh').addEventListener('click', fetchYard);
 
 document.getElementById('createTruck').addEventListener('click', async () => {
@@ -342,14 +358,14 @@ document.getElementById('createTruck').addEventListener('click', async () => {
             body: JSON.stringify(payload)
         });
         if (res.ok) {
-            showToast('Caminh„o criado com sucesso');
+            showToast('Caminh√£o criado com sucesso');
             fetchYard();
             document.getElementById('newPlate').value = '';
             document.getElementById('newModel').value = '';
             document.getElementById('newDriver').value = '';
         } else {
             const error = await res.text();
-            throw new Error(error || 'Erro ao criar caminh„o');
+            throw new Error(error || 'Erro ao criar caminh√£o');
         }
     } catch (error) {
         showToast(error.message, 'error');
@@ -360,17 +376,17 @@ document.getElementById('createTruck').addEventListener('click', async () => {
 
 document.getElementById('btn-entry').addEventListener('click', () => {
     const id = parseInt(document.getElementById('truckIdInput').value || '0');
-    if (!id) return showToast('Informe o ID do caminh„o', 'error');
+    if (!id) return showToast('Informe o ID do caminh√£o', 'error');
     registerEntry(id);
 });
 
 document.getElementById('btn-exit').addEventListener('click', () => {
     const id = parseInt(document.getElementById('truckIdInput').value || '0');
-    if (!id) return showToast('Informe o ID do caminh„o', 'error');
+    if (!id) return showToast('Informe o ID do caminh√£o', 'error');
     registerExit(id);
 });
 
 document.getElementById('open-dashboard').addEventListener('click', () => location.href = '/dashboard.html');
 
-// InicializaÁ„o
+// Inicializa√ß√£o
 fetchYard();

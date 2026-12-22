@@ -211,8 +211,12 @@ public class TrucksController : ControllerBase
         var t = await _db.Trucks.FindAsync(id);
         if (t == null) return NotFound();
 
+        if (await _db.Movements.AnyAsync(m => m.TruckId == id))
+            return Conflict("O caminhão possui histórico de movimentações.");
+
         _db.Trucks.Remove(t);
         await _db.SaveChangesAsync();
         return Ok("Truck removed");
     }
 }
+
