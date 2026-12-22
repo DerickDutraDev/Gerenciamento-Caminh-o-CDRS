@@ -15,7 +15,7 @@ namespace TruckYard.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.3");
 
             modelBuilder.Entity("TruckYard.Models.Cargo", b =>
                 {
@@ -27,6 +27,9 @@ namespace TruckYard.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("TripId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int?>("TruckId")
                         .HasColumnType("INTEGER");
 
@@ -34,6 +37,8 @@ namespace TruckYard.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TripId");
 
                     b.HasIndex("TruckId");
 
@@ -79,6 +84,9 @@ namespace TruckYard.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("TripId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("TruckId")
                         .HasColumnType("INTEGER");
 
@@ -87,9 +95,43 @@ namespace TruckYard.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TripId");
+
                     b.HasIndex("TruckId");
 
                     b.ToTable("Nfes");
+                });
+
+            modelBuilder.Entity("TruckYard.Models.Trip", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("DepartedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TruckId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TruckId")
+                        .IsUnique()
+                        .HasFilter("CompletedAt IS NULL");
+
+                    b.ToTable("Trips");
                 });
 
             modelBuilder.Entity("TruckYard.Models.Truck", b =>
@@ -129,9 +171,15 @@ namespace TruckYard.Migrations
 
             modelBuilder.Entity("TruckYard.Models.Cargo", b =>
                 {
+                    b.HasOne("TruckYard.Models.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId");
+
                     b.HasOne("TruckYard.Models.Truck", "Truck")
                         .WithMany("Cargos")
                         .HasForeignKey("TruckId");
+
+                    b.Navigation("Trip");
 
                     b.Navigation("Truck");
                 });
@@ -149,13 +197,28 @@ namespace TruckYard.Migrations
 
             modelBuilder.Entity("TruckYard.Models.Nfe", b =>
                 {
+                    b.HasOne("TruckYard.Models.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId");
+
                     b.HasOne("TruckYard.Models.Truck", "Truck")
                         .WithMany("NFes")
                         .HasForeignKey("TruckId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("Trip");
+
                     b.Navigation("Truck");
+                });
+
+            modelBuilder.Entity("TruckYard.Models.Trip", b =>
+                {
+                    b.HasOne("TruckYard.Models.Truck", null)
+                        .WithMany()
+                        .HasForeignKey("TruckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TruckYard.Models.Truck", b =>

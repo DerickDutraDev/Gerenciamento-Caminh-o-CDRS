@@ -33,6 +33,6 @@ Para testar a integração, suba uma instância descartável e execute `pwsh -Fi
 
 O GitHub Actions executa os testes em pull requests e pushes na main. Uma tag como `v1.0.0` também publica a imagem validada pelo fluxo em `ghcr.io/derickdutradev/truckyard:v1.0.0`. A implantação pública depende da escolha de hospedagem e armazenamento persistente.
 
-## Escopo
+## Viagens
 
-O cadastro de cargas e NF-e está associado ao caminhão. Planejamento de rotas com origem, destino e disponibilidade por viagem é um ciclo de produto separado.
+Nos detalhes do caminhão no pátio, informe origem e destino para planejar uma viagem. Cada caminhão pode ter uma viagem aberta. A confirmação de saída mostra o destino e registra a partida. A próxima entrada conclui a viagem e libera o caminhão para outra. Cargas e notas adicionadas durante uma viagem aberta ficam vinculadas a ela. Registros anteriores continuam associados ao veículo.

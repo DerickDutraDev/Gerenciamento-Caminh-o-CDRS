@@ -70,6 +70,12 @@ public class MovementsController : ControllerBase
             return Conflict(entering ? "O caminhão já está no pátio." : "O caminhão já está fora do pátio.");
 
         var now = DateTime.UtcNow;
+        var trip = await _db.Trips.SingleOrDefaultAsync(t => t.TruckId == truckId && t.CompletedAt == null);
+        if (trip != null)
+        {
+            if (!entering) trip.DepartedAt = now;
+            else if (trip.DepartedAt.HasValue) trip.CompletedAt = now;
+        }
         truck.IsInYard = entering;
         truck.Status = entering ? TruckStatus.InYard : TruckStatus.InTransit;
         truck.LastUpdate = now;
@@ -89,5 +95,6 @@ public class MovementsController : ControllerBase
         return Ok(result);
     }
 }
+
 
 
