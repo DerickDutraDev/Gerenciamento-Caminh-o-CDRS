@@ -118,6 +118,7 @@ window.selectTruck = async function (id) {
           <button onclick="openEdit(${t.id})" class="btn">Editar</button>
           <button onclick="deleteTruck(${t.id})" style="background:#db5245">Remover</button>
         </div>
+        <div id="trip-panel"></div>
         <div style="margin-top:16px">
           <h4>Cargas</h4>
           <div id="cargo-list">${t.cargos.map(c => `<div class="small">${c.description} — ${c.weightKg}kg</div>`).join('') || '<div class="small">Nenhuma carga</div>'}</div>
@@ -129,12 +130,36 @@ window.selectTruck = async function (id) {
           </div>
         </div>
       `;
+        await renderTrip(t);
         document.getElementById('truckIdInput').value = t.id;
         updateActions();
     } catch (error) {
         showToast(error.message, 'error');
     }
 };
+
+async function renderTrip(truck) {
+    const panel = document.getElementById('trip-panel');
+    const url = api.trucks + '/' + truck.id + '/trips';
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Falha ao consultar viagens');
+    const trips = await response.json();
+    const open = trips.find(trip => !trip.completedAt);
+    if (open) {
+        panel.textContent = 'Viagem aberta: ' + open.origin + ' → ' + open.destination;
+    } else if (truck.isInYard && truck.status !== 'Maintenance') {
+        panel.innerHTML = '<h4>Planejar viagem</h4><form><input name="origin" aria-label="Origem" placeholder="Origem" required><input name="destination" aria-label="Destino" placeholder="Destino" required><button>Planejar</button></form>';
+        panel.querySelector('form').onsubmit = async event => {
+            event.preventDefault();
+            const body = Object.fromEntries(new FormData(event.target));
+            try {
+                const result = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+                if (!result.ok) throw new Error(await result.text());
+                await selectTruck(truck.id);
+            } catch (error) { showToast(error.message, 'error'); }
+        };
+    }
+}
 
 window.openEdit = async function (id) {
     try {
@@ -274,7 +299,13 @@ window.registerEntry = async function (id) {
 };
 
 window.registerExit = async function (id) {
-    if (!confirm('Registrar saída deste caminhão?')) return;
+    try {
+        const response = await fetch(api.trucks + '/' + id + '/trips');
+        if (!response.ok) throw new Error('Falha ao consultar destino.');
+        const open = (await response.json()).find(trip => !trip.completedAt);
+        const question = open ? 'Confirmar saída para ' + open.destination + '?' : 'Registrar saída deste caminhão?';
+        if (!confirm(question)) return;
+    } catch (error) { return showToast(error.message, 'error'); }
     const btn = document.getElementById('btn-exit');
     setLoading(btn, true);
     try {
@@ -390,3 +421,4 @@ document.getElementById('open-dashboard').addEventListener('click', () => locati
 
 // Inicialização
 fetchYard();
+

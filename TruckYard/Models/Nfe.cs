@@ -2,6 +2,8 @@ namespace TruckYard.Models;
 
 public class Nfe
 {
+    public int? TripId { get; set; }
+    public Trip? Trip { get; set; }
     public int Id { get; set; }
 
     public string FileName { get; set; } = "";
@@ -12,3 +14,4 @@ public class Nfe
     public int TruckId { get; set; }
     public Truck Truck { get; set; } = null!;
 }
+

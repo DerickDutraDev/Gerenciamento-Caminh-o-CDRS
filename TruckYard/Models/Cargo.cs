@@ -1,9 +1,11 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace TruckYard.Models;
 
 public class Cargo
 {
+    public int? TripId { get; set; }
+    public Trip? Trip { get; set; }
     public int Id { get; set; }
 
     [Required]
@@ -16,3 +18,4 @@ public class Cargo
 
     public Truck? Truck { get; set; }
 }
+

@@ -17,6 +17,9 @@ Post movements/entry @{truckId=$id} | Out-Null
 Check ($id -in (Invoke-RestMethod "$Base/api/trucks/patio").id) "Entrada ausente"
 try { Post movements/entry @{truckId=$id}; throw "Entrada duplicada aceita" }
 catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
+$trip = Post "trucks/$id/trips" @{origin="CD";destination="Loja"}
+try { Post "trucks/$id/trips" @{origin="CD";destination="Filial"}; throw "Viagem duplicada aceita" }
+catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
 Post cargo @{truckId=$id;description="Caixas";weightKg=120} | Out-Null
 Check ((Invoke-RestMethod "$Base/api/cargo/truck/$id")[0].weightKg -eq 120) "Carga ausente"
 Post movements/exit @{truckId=$id} | Out-Null
@@ -39,3 +42,9 @@ try {
 } finally {
     Remove-Item -LiteralPath $file
 }
+
+Post movements/entry @{truckId=$id} | Out-Null
+$closed = (Invoke-RestMethod "$Base/api/trucks/$id/trips")[0]
+Check ($closed.id -eq $trip.id -and $closed.departedAt -and $closed.completedAt) "Viagem nao concluida"
+$next = Post "trucks/$id/trips" @{origin="CD";destination="Filial"}
+Check ($next.id -ne $closed.id) "Nova viagem ausente"

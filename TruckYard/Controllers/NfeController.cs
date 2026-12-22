@@ -40,10 +40,13 @@ public class NfeController : ControllerBase
             await file.CopyToAsync(stream);
         }
 
+        var tripId = await _db.Trips.Where(t => t.TruckId == truckId && t.CompletedAt == null)
+            .Select(t => (int?)t.Id).SingleOrDefaultAsync();
         var nfe = new Nfe
         {
             FileName = file.FileName,
             FilePath = fileName,
+            TripId = tripId,
             TruckId = truckId
         };
 
@@ -82,4 +85,5 @@ public class NfeController : ControllerBase
         return File(fileBytes, "application/octet-stream", nfe.FileName);
     }
 }
+
 
