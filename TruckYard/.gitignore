@@ -83,3 +83,8 @@ FxCopReport.xml
 *.db
 *.db-shm
 *.db-wal
+
+# Dados locais e código de primeiro acesso
+/data/first-access.txt
+/data/keys/
+/uploads/

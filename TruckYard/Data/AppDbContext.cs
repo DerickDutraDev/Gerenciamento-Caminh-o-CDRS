@@ -1,12 +1,15 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using TruckYard.Security;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Models;
 
 namespace TruckYard.Data;
 
-public class AppDbContext : DbContext
+public class AppDbContext : IdentityUserContext<YardUser>
 {
     public AppDbContext (DbContextOptions<AppDbContext> options) : base(options) { }
 
+    public DbSet<YardSettings> Settings => Set<YardSettings>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<Truck> Trucks => Set<Truck>();
     public DbSet<Cargo> Cargos => Set<Cargo>();
@@ -21,6 +24,8 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<YardSettings>().HasData(new YardSettings());
         modelBuilder.Entity<Trip>().HasOne<Truck>().WithMany().HasForeignKey(t => t.TruckId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Trip>().HasIndex(t => t.TruckId).IsUnique()
