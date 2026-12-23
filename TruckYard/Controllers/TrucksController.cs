@@ -24,6 +24,22 @@ public class TrucksController(AppDbContext db) : ControllerBase
         return Ok(trucks.Select(TruckDto.From));
     }
 
+    [HttpGet("overview")]
+    public async Task<IActionResult> Overview()
+    {
+        var fleet = await db.Trucks.AsNoTracking()
+            .OrderByDescending(t => t.LastUpdate).ThenBy(t => t.Plate)
+            .Select(t => new
+            {
+                t.Id, t.Plate, t.Model, t.DriverName, t.IsInYard, t.LastUpdate,
+                Status = t.Status.ToString(),
+                Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null)
+                    .Select(trip => new { trip.Id, trip.Origin, trip.Destination, trip.DepartedAt })
+                    .FirstOrDefault()
+            }).ToListAsync();
+        return Ok(fleet);
+    }
+
     [HttpGet("patio")]
     public async Task<IActionResult> GetYard()
     {
@@ -48,13 +64,16 @@ public class TrucksController(AppDbContext db) : ControllerBase
         if (!Truck.TryParseStatus(dto.Status, out var status))
             return InvalidStatus();
 
+        if (await db.Trucks.AnyAsync(t => t.Plate == dto.Plate)) return Conflict("Placa já cadastrada.");
+
         var truck = new Truck
         {
             Plate = dto.Plate,
             Model = dto.Model,
             DriverName = dto.DriverName,
             Status = status,
-            IsInYard = dto.IsInYard
+            IsInYard = Truck.PresenceFor(status, dto.IsInYard),
+            LastUpdate = DateTime.UtcNow
         };
 
         db.Trucks.Add(truck);
@@ -67,21 +86,29 @@ public class TrucksController(AppDbContext db) : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] TruckUpdateDto dto)
     {
-        var t = await db.Trucks.FindAsync(id);
-        if (t == null) return NotFound("Truck not found");
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var truck = await db.Trucks.FindAsync(id);
+        if (truck == null) return NotFound("Caminhão não encontrado.");
+        if (dto.ExpectedStatus != null && dto.ExpectedStatus != truck.Status.ToString())
+            return Conflict("A situação mudou. Atualize a lista antes de continuar.");
 
-        var status = t.Status;
+        var status = truck.Status;
         if (dto.Status != null && !Truck.TryParseStatus(dto.Status, out status))
             return InvalidStatus();
+        if (dto.Status == null && dto.IsInYard.HasValue && dto.IsInYard != truck.IsInYard)
+            status = dto.IsInYard.Value ? TruckStatus.InYard : TruckStatus.InTransit;
 
-        t.Plate = dto.Plate ?? t.Plate;
-        t.Model = dto.Model ?? t.Model;
-        t.DriverName = dto.DriverName ?? t.DriverName;
-        t.Status = status;
-        t.IsInYard = dto.IsInYard ?? t.IsInYard;
-        t.LastUpdate = DateTime.UtcNow;
+        if (dto.Plate != null && await db.Trucks.AnyAsync(t => t.Id != id && t.Plate == dto.Plate))
+            return Conflict("Placa já cadastrada.");
 
+        var trip = await db.OpenTripsFor(id).SingleOrDefaultAsync();
+        var movement = truck.ChangeStatus(status, dto.IsInYard, DateTime.UtcNow, trip);
+        if (movement != null) db.Movements.Add(movement);
+        truck.Plate = dto.Plate ?? truck.Plate;
+        truck.Model = dto.Model ?? truck.Model;
+        truck.DriverName = dto.DriverName ?? truck.DriverName;
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Ok(new { updated = true });
     }
 

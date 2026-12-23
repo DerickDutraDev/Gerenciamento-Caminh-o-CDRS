@@ -26,6 +26,28 @@ public class Truck
     public static bool TryParseStatus(string value, out TruckStatus status) =>
         Enum.TryParse(value, ignoreCase: true, out status) && Enum.IsDefined(status) && !value.Contains(',');
 
+    public static bool PresenceFor(TruckStatus status, bool current) => status switch
+    {
+        TruckStatus.InTransit => false,
+        TruckStatus.InYard or TruckStatus.Loading or TruckStatus.Unloading => true,
+        _ => current
+    };
+
+    public Movement? ChangeStatus(TruckStatus status, bool? presence, DateTime now, Trip? trip)
+    {
+        var inside = PresenceFor(status, presence ?? IsInYard);
+        Movement? movement = null;
+        if (inside != IsInYard)
+        {
+            var type = inside ? MovementType.Entry : MovementType.Exit;
+            movement = RegisterMovement(type, now, "Alteração de situação", trip);
+        }
+
+        Status = status;
+        LastUpdate = now;
+        return movement;
+    }
+
     public bool CanRegister(MovementType type) => type switch
     {
         MovementType.Entry => !IsInYard,

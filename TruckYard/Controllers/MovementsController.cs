@@ -31,15 +31,18 @@ public class MovementsController(AppDbContext db) : ControllerBase
     [Authorize(Policy = "Operate")]
     [HttpPost("exit")]
     public Task<IActionResult> RegisterExit([FromBody] MovementExitDto dto)
-        => Register(dto.TruckId, dto.Notes, MovementType.Exit);
+        => Register(dto.TruckId, dto.Notes, MovementType.Exit, dto.ExpectedTripId);
 
-    private async Task<IActionResult> Register(int truckId, string? notes, MovementType type)
+    private async Task<IActionResult> Register(int truckId, string? notes, MovementType type, int? expectedTripId = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var truck = await db.Trucks.FindAsync(truckId);
         if (truck == null) return NotFound("Caminhão não encontrado.");
 
         var trip = await db.OpenTripsFor(truckId).SingleOrDefaultAsync();
+        if (expectedTripId.HasValue && expectedTripId != (trip?.Id ?? 0))
+            return Conflict("A viagem mudou. Confira o destino antes de confirmar a saída.");
+
         var movement = truck.RegisterMovement(type, DateTime.UtcNow, notes, trip);
         if (movement == null)
             return Conflict(type == MovementType.Entry

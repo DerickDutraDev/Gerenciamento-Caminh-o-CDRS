@@ -13,9 +13,10 @@ public class TrucksControllerTests
     private AppDbContext GetDatabaseContext()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseSqlite("Data Source=:memory:")
             .Options;
         var databaseContext = new AppDbContext(options);
+        databaseContext.Database.OpenConnection();
         databaseContext.Database.EnsureCreated();
         return databaseContext;
     }

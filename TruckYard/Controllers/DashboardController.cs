@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
+using TruckYard.Models;
 
 namespace TruckYard.Controllers;
 
@@ -11,19 +12,16 @@ public class DashboardController(AppDbContext db) : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Get()
     {
-        var totalTrucks = await db.Trucks.CountAsync();
-        var inYard = await db.Trucks.CountAsync(t => t.IsInYard);
-        var loading = await db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.Loading);
-        var inTransit = await db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.InTransit);
-        var maintenance = await db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.Maintenance);
+        var counts = await db.Trucks.GroupBy(t => 1)
+            .Select(group => new
+            {
+                TotalTrucks = group.Count(),
+                InYard = group.Count(t => t.IsInYard),
+                Loading = group.Count(t => t.Status == TruckStatus.Loading),
+                InTransit = group.Count(t => t.Status == TruckStatus.InTransit),
+                Maintenance = group.Count(t => t.Status == TruckStatus.Maintenance)
+            }).SingleOrDefaultAsync();
 
-        return Ok(new
-        {
-            totalTrucks,
-            inYard,
-            loading,
-            inTransit,
-            maintenance
-        });
+        return Ok(counts ?? new { TotalTrucks = 0, InYard = 0, Loading = 0, InTransit = 0, Maintenance = 0 });
     }
 }
