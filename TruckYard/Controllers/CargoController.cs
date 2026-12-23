@@ -37,6 +37,7 @@ public class CargoController : ControllerBase
             {
                 Id = c.Id,
                 Description = c.Description,
+                TripId = c.TripId,
                 WeightKg = c.WeightKg,
                 TruckId = c.TruckId
             })
@@ -73,6 +74,7 @@ public class CargoController : ControllerBase
         {
             Id = cargo.Id,
             Description = cargo.Description,
+            TripId = cargo.TripId,
             WeightKg = cargo.WeightKg,
             TruckId = cargo.TruckId
         };
@@ -80,4 +82,5 @@ public class CargoController : ControllerBase
         return Ok(result);
     }
 }
+
 

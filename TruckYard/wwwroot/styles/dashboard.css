@@ -349,3 +349,24 @@ input[type=file] {
         width: 100%;
     }
 }
+
+.overview { grid-column: 1 / -1; }
+.stat { flex: 1; }
+.card { min-width: 0; overflow-wrap: anywhere; }
+.truck-item { width: 100%; flex-direction: column; align-items: flex-start; text-align: left; color: inherit; }
+.details label { display: block; margin: 16px 0 6px; }
+select, input[type=search] {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid #45505f;
+    color: inherit;
+    margin-bottom: 12px;
+}
+#nfeArea a { display: block; color: var(--accent); }
+.upload-row[hidden] { display: none; }
+.nfe-item { gap: 8px; flex-wrap: wrap; }
+@media (max-width: 1100px) {
+    .movements { grid-column: 1 / -1; }
+}
