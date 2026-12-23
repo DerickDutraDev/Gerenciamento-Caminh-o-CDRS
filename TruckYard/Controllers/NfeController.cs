@@ -20,7 +20,7 @@ public class NfeController : ControllerBase
     }
 
     [HttpPost("upload/{truckId}")]
-    public async Task<IActionResult> UploadNfe(int truckId, IFormFile file)
+    public async Task<IActionResult> UploadNfe(int truckId, IFormFile file, [FromQuery] int? expectedTripId = null)
     {
         if (file == null || file.Length == 0)
             return BadRequest("Nenhum arquivo enviado");
@@ -35,13 +35,10 @@ public class NfeController : ControllerBase
         var fileName = $"{Guid.NewGuid()}_{file.FileName}";
         var fullPath = Path.Combine(folder, fileName);
 
-        using (var stream = new FileStream(fullPath, FileMode.Create))
-        {
-            await file.CopyToAsync(stream);
-        }
-
         var tripId = await _db.Trips.Where(t => t.TruckId == truckId && t.CompletedAt == null)
             .Select(t => (int?)t.Id).SingleOrDefaultAsync();
+        if (expectedTripId.HasValue && expectedTripId != (tripId ?? 0))
+            return Conflict("A viagem mudou. Atualize o painel antes de enviar o documento.");
         var nfe = new Nfe
         {
             FileName = file.FileName,
@@ -50,9 +47,19 @@ public class NfeController : ControllerBase
             TruckId = truckId
         };
 
-        _db.Nfes.Add(nfe);
-        await _db.SaveChangesAsync();
+        try
+        {
+            await using (var stream = new FileStream(fullPath, FileMode.CreateNew))
+                await file.CopyToAsync(stream);
 
+            _db.Nfes.Add(nfe);
+            await _db.SaveChangesAsync();
+        }
+        catch
+        {
+            System.IO.File.Delete(fullPath);
+            throw;
+        }
         var result = new NfeDto
         {
             Id = nfe.Id,
@@ -68,7 +75,7 @@ public class NfeController : ControllerBase
     public async Task<IActionResult> List(int truckId)
     {
         var files = await _db.Nfes.Where(n => n.TruckId == truckId)
-            .Select(n => new { n.Id, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
+            .Select(n => new { n.Id, n.TripId, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
             .ToListAsync();
         return Ok(files);
     }
@@ -85,5 +92,8 @@ public class NfeController : ControllerBase
         return File(fileBytes, "application/octet-stream", nfe.FileName);
     }
 }
+
+
+
 
 

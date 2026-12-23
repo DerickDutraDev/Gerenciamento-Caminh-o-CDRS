@@ -45,6 +45,7 @@ public class TrucksController : ControllerBase
             {
                 Id = c.Id,
                 Description = c.Description,
+                TripId = c.TripId,
                 WeightKg = c.WeightKg
             }).ToList(),
             Movements = t.Movements.Select(m => new MovementDto
@@ -84,6 +85,7 @@ public class TrucksController : ControllerBase
             {
                 Id = c.Id,
                 Description = c.Description,
+                TripId = c.TripId,
                 WeightKg = c.WeightKg
             }).ToList(),
             Movements = t.Movements.Select(m => new MovementDto
@@ -125,6 +127,7 @@ public class TrucksController : ControllerBase
             {
                 Id = c.Id,
                 Description = c.Description,
+                TripId = c.TripId,
                 WeightKg = c.WeightKg
             }).ToList(),
             Movements = t.Movements.Select(m => new MovementDto
@@ -222,5 +225,6 @@ public class TrucksController : ControllerBase
         return Ok("Truck removed");
     }
 }
+
 
 

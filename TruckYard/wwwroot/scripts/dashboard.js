@@ -1,10 +1,10 @@
 ﻿const api = {
     dashboard: '/api/dashboard',
-    patio: '/api/trucks/patio',
+
     trucks: '/api/trucks',
     movements: '/api/movements',
     nfe: '/api/nfe',
-    cargo: '/api/cargo'
+
 };
 
 function $id(id) { return document.getElementById(id); }
@@ -91,157 +91,157 @@ async function loadOverview() {
     }
 }
 
-async function loadTrucks() {
-    try {
-        const res = await fetch(api.patio);
-        if (!res.ok) throw new Error('Falha ao carregar caminhões');
-        const trucks = await res.json();
-        const list = document.getElementById('truckList');
-        list.innerHTML = '';
-        if (!trucks.length) {
-            list.innerHTML = `<div class="hint">Nenhum caminhão no pátio</div>`;
-            return;
-        }
-        for (const t of trucks) {
-            const el = document.createElement('div');
-            el.className = 'truck-item';
-            el.innerHTML = `
-          <div>
-            <div class="plate">${t.plate} <span class="badge">${t.driverName || '—'}</span></div>
-            <div class="meta">${t.model} • ${statusLabels[t.status]} • Atualizado em ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
-          </div>
-          <div class="mini-actions">
-            <button class="btn small view" data-id="${t.id}">Ver</button>
-          </div>
-        `;
-            list.appendChild(el);
-        }
-        // bind view buttons
-        list.querySelectorAll('button.view').forEach(btn => {
-            btn.addEventListener('click', () => selectTruck(btn.dataset.id));
-        });
-    } catch (error) {
-        showToast(error.message, 'error');
+let fleet = [];
+let selectedId;
+let selectionVersion = 0;
+
+async function readJson(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Falha ao consultar o painel. Tente atualizar.');
+    return response.json();
+}
+
+function localTime(value) {
+    // O SQLite devolve os horários UTC sem o indicador de fuso.
+    return new Date(value.endsWith('Z') ? value : value + 'Z').toLocaleString('pt-BR');
+}
+
+function renderFleet() {
+    const query = $id('search').value.trim().toUpperCase();
+    const visible = fleet.filter(truck =>
+        ($id('scope').value === 'all' || truck.isInYard) &&
+        truck.plate.toUpperCase().includes(query));
+    const list = $id('truckList');
+    list.replaceChildren();
+    if (!visible.length) list.textContent = 'Nenhum caminhão encontrado neste filtro.';
+    if (!visible.some(truck => truck.id === selectedId)) {
+        selectedId = null;
+        selectionVersion++;
+        $id('truckDetails').textContent = 'Selecione uma placa para consultar as viagens.';
+    }
+    for (const truck of visible) {
+        const button = document.createElement('button');
+        button.className = 'truck-item';
+        button.innerHTML = '<span class="plate"></span><span class="meta"></span>';
+        button.firstChild.textContent = truck.plate + ' · ' + truck.driverName;
+        const updated = truck.lastUpdate ? ' · ' + localTime(truck.lastUpdate) : '';
+        button.lastChild.textContent = truck.model + ' · ' + statusLabels[truck.status] + updated;
+        button.onclick = () => selectTruck(truck);
+        list.append(button);
     }
 }
 
 async function loadMovements() {
-    try {
-        const res = await fetch(api.movements);
-        if (!res.ok) throw new Error('Falha ao carregar movimentos');
-        const mv = await res.json();
-        const container = document.getElementById('movements');
-        const recent = mv.slice(0, 10);
-        if (!recent.length) { container.textContent = 'Nenhuma movimentação registrada.'; return; }
-        container.innerHTML = recent.map(m => `
-        <div class="nfe-item">
-          <div><b>${m.type === 'Entry' ? 'Entrada' : 'Saída'}</b> — ${m.plate}</div>
-          <div class="small">${new Date(m.timestamp).toLocaleString()}</div>
-        </div>
-      `).join('');
-    } catch (error) {
-        showToast(error.message, 'error');
+    const movements = await readJson(api.movements);
+    const container = $id('movements');
+    container.replaceChildren();
+    if (!movements.length) container.textContent = 'Nenhuma movimentação registrada.';
+    for (const movement of movements.slice(0, 10)) {
+        const row = document.createElement('div');
+        row.className = 'nfe-item';
+        row.innerHTML = '<strong></strong><span class="small"></span>';
+        const action = movement.type === 'Entry' ? 'Entrada' : 'Saída';
+        row.firstChild.textContent = action + ' · ' + movement.plate;
+        row.lastChild.textContent = localTime(movement.timestamp);
+        container.append(row);
     }
 }
 
-async function selectTruck(id) {
+function renderDocuments(truck, trips, files) {
+    const selected = Number($id('trip').value) || null;
+    const trip = trips.find(item => item.id === selected);
+    const dates = [];
+    if (trip?.departedAt) dates.push('Saída em ' + localTime(trip.departedAt));
+    if (trip?.completedAt) dates.push('Retorno em ' + localTime(trip.completedAt));
+    $id('dates').textContent = dates.join(' · ');
+    const cargos = truck.cargos.filter(cargo => cargo.tripId === selected);
+    $id('cargos').replaceChildren();
+    if (!cargos.length) $id('cargos').textContent = 'Nenhuma carga registrada.';
+    for (const cargo of cargos) {
+        const row = document.createElement('div');
+        row.textContent = cargo.description + ' · ' + cargo.weightKg + ' kg';
+        $id('cargos').append(row);
+    }
+    const documents = files.filter(file => file.tripId === selected);
+    $id('nfeArea').replaceChildren();
+    if (!documents.length) $id('nfeArea').textContent = 'Nenhum documento enviado.';
+    for (const file of documents) {
+        const link = document.createElement('a');
+        link.href = file.downloadUrl;
+        link.textContent = file.fileName;
+        $id('nfeArea').append(link);
+    }
+    const form = $id('truckDetails').querySelector('form');
+    form.hidden = selected !== (trips.find(item => !item.completedAt)?.id ?? null);
+    form.reset();
+}
+
+async function selectTruck(truck, preferredTrip) {
+    selectedId = truck.id;
+    const version = ++selectionVersion;
+    const panel = $id('truckDetails');
+    panel.textContent = 'Carregando viagens…';
     try {
-        const res = await fetch(`${api.trucks}/${id}`);
-        if (!res.ok) throw new Error('Falha ao carregar detalhes do caminhão');
-        const truck = await res.json();
-        const d = document.getElementById('truckDetails');
-        d.innerHTML = `
-        <div class="plate">${truck.plate} <span class="small">#${truck.id}</span></div>
-        <div class="meta">${truck.model} • ${truck.driverName}</div>
-        <div class="small" style="margin-top:8px">Situação: ${statusLabels[truck.status]}</div>
-
-        <h4 style="margin-top:16px">Cargas</h4>
-        <div id="cargos">${truck.cargos.length ? truck.cargos.map(c => `<div class="small">${c.description} — ${c.weightKg}kg</div>`).join('') : '<div class="hint">Nenhuma carga</div>'}</div>
-
-        <h4 style="margin-top:16px">NFe / Documentos</h4>
-        <div id="nfeArea" class="nfe-list"><div class="hint">carregando...</div></div>
-
-        <div class="upload-row">
-          <input type="file" id="nfeFile" accept=".pdf,.png,.jpg,.jpeg"/>
-          <button id="btnUpload" class="btn small">Enviar NFe</button>
-        </div>
-      `;
-
-        // carregar NFes
-        await loadNFeList(id);
-
-        // bind upload
-        document.getElementById('btnUpload').addEventListener('click', async () => {
-            const fileInput = document.getElementById('nfeFile');
-            if (!fileInput.files.length) return showToast('Selecione um arquivo', 'error');
-            const file = fileInput.files[0];
-            const fd = new FormData();
-            fd.append('file', file);
-            const btn = document.getElementById('btnUpload');
-            setLoading(btn, true);
+        const [trips, files] = await Promise.all([
+            readJson(api.trucks + '/' + truck.id + '/trips'),
+            readJson(api.nfe + '/truck/' + truck.id)
+        ]);
+        if (version !== selectionVersion) return;
+        panel.replaceChildren($id('tripDetails').content.cloneNode(true));
+        panel.querySelector('.plate').textContent = truck.plate;
+        panel.querySelector('.meta').textContent = truck.driverName + ' · ' + statusLabels[truck.status];
+        const picker = $id('trip');
+        for (const trip of trips) {
+            const state = trip.completedAt ? 'Concluída' : trip.departedAt ? 'Em trânsito' : 'Planejada';
+            const route = trip.origin + ' → ' + trip.destination;
+            picker.add(new Option(route + ' · ' + state + ' #' + trip.id, trip.id));
+        }
+        picker.add(new Option('Sem viagem vinculada', ''));
+        if (preferredTrip !== undefined) picker.value = preferredTrip;
+        picker.onchange = () => renderDocuments(truck, trips, files);
+        renderDocuments(truck, trips, files);
+        panel.querySelector('form').onsubmit = async event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const button = form.querySelector('button');
+            const data = new FormData(form);
+            const url = api.nfe + '/upload/' + truck.id + '?expectedTripId=' + (picker.value || '0');
+            setLoading(button, true);
             try {
-                const r = await fetch(`${api.nfe}/upload/${id}`, { method: 'POST', body: fd });
-                if (r.ok) {
-                    showToast('NFe enviada com sucesso');
-                    await loadNFeList(id);
-                } else {
-                    const txt = await r.text();
-                    throw new Error(txt || 'Erro ao enviar NFe');
-                }
+                const response = await fetch(url, {method: 'POST', body: data});
+                if (!response.ok) throw new Error(await response.text());
+                showToast('NF-e enviada com sucesso');
+                if (version === selectionVersion) await selectTruck(truck, picker.value);
             } catch (error) {
                 showToast(error.message, 'error');
             } finally {
-                setLoading(btn, false);
+                setLoading(button, false);
             }
-        });
-
-
+        };
     } catch (error) {
-        showToast(error.message, 'error');
+        if (version === selectionVersion) panel.textContent = error.message;
     }
 }
 
-async function loadNFeList(truckId) {
+async function refresh() {
+    const button = $id('refreshBtn');
+    setLoading(button, true);
     try {
-        const r = await fetch(`${api.nfe}/truck/${truckId}`);
-        if (!r.ok) throw new Error('Falha ao carregar NFes');
-        const list = await r.json();
-        const container = document.getElementById('nfeArea');
-        if (!list.length) {
-            container.innerHTML = '<div class="hint">Nenhuma NFe enviada</div>';
-            return;
-        }
-        container.replaceChildren();
-        for (const file of list) {
-            const row = document.createElement('div');
-            row.className = 'nfe-item';
-            const link = document.createElement('a');
-            link.href = file.downloadUrl;
-            link.textContent = file.fileName;
-            row.append(link);
-            container.append(row);
-        }
+        const [trucks] = await Promise.all([readJson(api.trucks), loadOverview(), loadMovements()]);
+        fleet = trucks;
+        renderFleet();
+        const selected = fleet.find(truck => truck.id === selectedId);
+        if (selected) await selectTruck(selected, $id('trip')?.value);
     } catch (error) {
         showToast(error.message, 'error');
+    } finally {
+        setLoading(button, false);
     }
 }
 
-// Event Listeners
-document.getElementById('refreshBtn').addEventListener('click', async () => {
-    const btn = document.getElementById('refreshBtn');
-    setLoading(btn, true);
-    await Promise.all([loadOverview(), loadTrucks(), loadMovements()]);
-    setLoading(btn, false);
-});
-
-document.getElementById('backBtn').addEventListener('click', () => location.href = '/patio.html');
-
-// Inicialização
-(async function () {
-    await loadOverview();
-    await loadTrucks();
-    await loadMovements();
-})();
-
-
+$id('scope').onchange = renderFleet;
+$id('search').oninput = renderFleet;
+$id('refreshBtn').onclick = refresh;
+$id('backBtn').onclick = () => location.href = '/patio.html';
+refresh();
 

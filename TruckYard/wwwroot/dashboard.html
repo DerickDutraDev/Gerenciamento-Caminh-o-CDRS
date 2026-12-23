@@ -32,14 +32,19 @@
             </section>
 
             <section class="card trucks">
-                <h3>Caminhões no pátio</h3>
+                <h3>Consultar caminhões</h3>
+                <select id="scope" aria-label="Veículos exibidos">
+                    <option value="yard">No pátio</option>
+                    <option value="all">Toda a frota</option>
+                </select>
+                <input id="search" type="search" placeholder="Buscar placa" aria-label="Buscar placa">
                 <div id="truckList" class="list"></div>
             </section>
 
             <section class="card rightcol">
                 <h3>Detalhes do caminhão</h3>
                 <div id="truckDetails" class="details">
-                    <div class="hint">Selecione um caminhão à esquerda.</div>
+                    <div class="hint">Selecione uma placa para consultar as viagens.</div>
                 </div>
             </section>
 
@@ -50,20 +55,22 @@
         </main>
     </div>
 
-    <template id="truckTpl">
-        <div class="truck-item">
-            <div>
-                <div class="plate"></div>
-                <div class="meta"></div>
-            </div>
-            <div class="mini-actions">
-                <button class="btn small view">Ver</button>
-            </div>
-        </div>
+    <template id="tripDetails">
+        <div class="plate"></div>
+        <div class="meta"></div>
+        <label for="trip">Viagem</label>
+        <select id="trip"></select>
+        <div class="small" id="dates"></div>
+        <h4>Cargas</h4>
+        <div id="cargos"></div>
+        <h4>NF-e e documentos</h4>
+        <div id="nfeArea"></div>
+        <form class="upload-row">
+            <input type="file" aria-label="Documento" name="file" required accept=".pdf,.png,.jpg,.jpeg">
+            <button class="btn small">Enviar NF-e</button>
+        </form>
     </template>
-
     <script src="/scripts/status.js"></script>
     <script src="/scripts/dashboard.js" type="module"></script>
 </body>
 </html>
-

@@ -48,3 +48,13 @@ $closed = (Invoke-RestMethod "$Base/api/trucks/$id/trips")[0]
 Check ($closed.id -eq $trip.id -and $closed.departedAt -and $closed.completedAt) "Viagem nao concluida"
 $next = Post "trucks/$id/trips" @{origin="CD";destination="Filial"}
 Check ($next.id -ne $closed.id) "Nova viagem ausente"
+
+Post cargo @{truckId=$id;description="Paletes";weightKg=250} | Out-Null
+$truck = Invoke-RestMethod "$Base/api/trucks/$id"
+Check (($truck.cargos | Where-Object description -eq "Caixas").tripId -eq $trip.id) "Carga da primeira viagem incorreta"
+Check (($truck.cargos | Where-Object description -eq "Paletes").tripId -eq $next.id) "Carga da segunda viagem incorreta"
+$notes = Invoke-RestMethod "$Base/api/nfe/truck/$id"
+Check ($notes[0].tripId -eq $trip.id) "Nota da primeira viagem incorreta"
+$code = & $curl -sS -w "%{http_code}" -F "file=conteudo;filename=teste.txt" "$Base/api/nfe/upload/${id}?expectedTripId=$($trip.id)"
+Check (($code -join "") -match "409$") "Envio para viagem encerrada deveria ser recusado"
+

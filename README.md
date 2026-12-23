@@ -4,7 +4,7 @@
 
 Aplicação de portaria para registrar entradas e saídas pela placa, consultar o pátio e acompanhar cargas e documentos de cada veículo. A interface usa HTML e JavaScript, a API usa ASP.NET Core 10 e o banco é SQLite.
 
-![Painel com um caminhão no pátio, detalhes da carga e histórico das movimentações de dois veículos de demonstração](docs/painel.png)
+![Painel com um caminhão no pátio, detalhes da carga e histórico das movimentações de dois veículos de demonstração](docs/historico.png)
 
 ## Executar com Docker
 
@@ -24,6 +24,7 @@ Abra o [pátio](http://localhost:8080), o [dashboard](http://localhost:8080/dash
 2. Selecione DEMO-01 e registre a entrada. O veículo aparece no pátio.
 3. Abra os detalhes, planeje uma viagem de Campinas a Santos e adicione uma carga. No dashboard, selecione o veículo e anexe um documento de exemplo.
 4. Volte ao pátio, selecione a placa e registre a saída. Confirme o destino e confira a última movimentação no painel. Ao retornar, registre a entrada para concluir a viagem.
+5. No painel, escolha **Toda a frota**, busque a placa e selecione a viagem para consultar a carga e baixar a nota. A opção **Sem viagem vinculada** reúne registros do veículo feitos fora de uma viagem.
 
 Antes, o operador precisava informar o ID para registrar a entrada. Agora escolhe a placa e vê a ação disponível. A API também valida a presença do veículo e grava o movimento e o novo estado na mesma transação.
 
@@ -40,4 +41,5 @@ O GitHub Actions executa os testes em pull requests e pushes na main. Uma tag co
 ## Viagens
 
 Nos detalhes do caminhão no pátio, informe origem e destino para planejar uma viagem. Cada caminhão pode ter uma viagem aberta. A confirmação de saída mostra o destino e registra a partida. A próxima entrada conclui a viagem e libera o caminhão para outra. Cargas e notas adicionadas durante uma viagem aberta ficam vinculadas a ela. Registros anteriores continuam associados ao veículo.
+
 
