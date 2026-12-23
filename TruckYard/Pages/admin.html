@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Administração · TruckYard</title>
+    <link rel="stylesheet" href="/styles/account.css">
+</head>
+<body class="account">
+    <main class="admin">
+        <nav id="account" aria-label="Minha conta"></nav>
+        <div class="buttons">
+            <a href="/patio.html">← Pátio</a>
+            <a href="/dashboard.html">Painel</a>
+        </div>
+        <h1>Administração</h1>
+        <p id="notice" role="status"></p>
+        <div class="columns">
+            <div>
+                <section class="box">
+                    <h2>Novo usuário</h2>
+                    <form id="create">
+                        <label>Usuário<input name="username" required maxlength="256" autocomplete="off"></label>
+                        <label>Perfil
+                            <select name="role">
+                                <option>Gestor</option>
+                                <option>Operador</option>
+                                <option>Administrador</option>
+                            </select>
+                        </label>
+                        <label>Senha inicial<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+                        <small>Use 12 caracteres ou mais, com maiúsculas, minúsculas e números.</small>
+                        <button>Criar usuário</button>
+                    </form>
+                </section>
+                <section class="box">
+                    <h2>Unidade</h2>
+                    <form id="settings">
+                        <label>Nome da unidade<input name="name" maxlength="80" required></label>
+                        <button>Salvar nome</button>
+                    </form>
+                </section>
+            </div>
+            <section class="box">
+                <h2>Contas e permissões</h2>
+                <div id="users"></div>
+            </section>
+        </div>
+    </main>
+    <script src="/scripts/session.js"></script>
+    <script src="/scripts/admin.js" type="module"></script>
+</body>
+</html>

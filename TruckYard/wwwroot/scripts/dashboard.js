@@ -1,4 +1,8 @@
-﻿const api = {
+const session = await sessionReady;
+const readOnly = session.role === 'Gestor';
+$id('backBtn').hidden = readOnly;
+
+const api = {
     dashboard: '/api/dashboard',
 
     trucks: '/api/trucks',
@@ -60,7 +64,7 @@ if (!document.querySelector('style#spinner-dash')) {
 
 async function loadOverview() {
     try {
-        const res = await fetch(api.dashboard);
+        const res = await yardRequest(api.dashboard);
         if (!res.ok) throw new Error('Falha ao carregar dados do dashboard');
         const data = await res.json();
         const stats = document.getElementById('stats');
@@ -96,7 +100,7 @@ let selectedId;
 let selectionVersion = 0;
 
 async function readJson(url) {
-    const response = await fetch(url);
+    const response = await yardRequest(url);
     if (!response.ok) throw new Error('Falha ao consultar o painel. Tente atualizar.');
     return response.json();
 }
@@ -172,7 +176,7 @@ function renderDocuments(truck, trips, files) {
         $id('nfeArea').append(link);
     }
     const form = $id('truckDetails').querySelector('form');
-    form.hidden = selected !== (trips.find(item => !item.completedAt)?.id ?? null);
+    form.hidden = readOnly || selected !== (trips.find(item => !item.completedAt)?.id ?? null);
     form.reset();
 }
 
@@ -208,7 +212,7 @@ async function selectTruck(truck, preferredTrip) {
             const url = api.nfe + '/upload/' + truck.id + '?expectedTripId=' + (picker.value || '0');
             setLoading(button, true);
             try {
-                const response = await fetch(url, {method: 'POST', body: data});
+                const response = await yardRequest(url, {method: 'POST', body: data});
                 if (!response.ok) throw new Error(await response.text());
                 showToast('NF-e enviada com sucesso');
                 if (version === selectionVersion) await selectTruck(truck, picker.value);
@@ -244,4 +248,3 @@ $id('search').oninput = renderFleet;
 $id('refreshBtn').onclick = refresh;
 $id('backBtn').onclick = () => location.href = '/patio.html';
 refresh();
-

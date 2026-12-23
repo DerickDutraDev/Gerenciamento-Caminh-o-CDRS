@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
@@ -62,6 +63,7 @@ public class TrucksController : ControllerBase
     /// </summary>
     /// <param name="dto">Dados para criação do caminhão.</param>
     /// <returns>ID do caminhão criado.</returns>
+    [Authorize(Policy = "Operate")]
     [HttpPost]
     public async Task<IActionResult> AddTruck([FromBody] TruckCreateDto dto)
     {
@@ -92,6 +94,7 @@ public class TrucksController : ControllerBase
     /// <param name="id">ID do caminhão.</param>
     /// <param name="dto">Dados a serem atualizados.</param>
     /// <returns>Status da operação.</returns>
+    [Authorize(Policy = "Operate")]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] TruckUpdateDto dto)
     {
@@ -118,6 +121,7 @@ public class TrucksController : ControllerBase
     /// </summary>
     /// <param name="id">ID do caminhão a ser removido.</param>
     /// <returns>Mensagem de confirmação.</returns>
+    [Authorize(Policy = "Admin")]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {

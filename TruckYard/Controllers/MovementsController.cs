@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
@@ -42,12 +43,14 @@ public class MovementsController : ControllerBase
     /// </summary>
     /// <param name="dto">Dados da entrada.</param>
     /// <returns>Dados da movimentação registrada.</returns>
+    [Authorize(Policy = "Operate")]
     [HttpPost("entry")]
     public async Task<IActionResult> RegisterEntry([FromBody] MovementEntryDto dto)
     {
         return await Register(dto.TruckId, dto.Notes, MovementType.Entry);
     }
 
+    [Authorize(Policy = "Operate")]
     [HttpPost("exit")]
     public Task<IActionResult> RegisterExit([FromBody] MovementExitDto dto)
         => Register(dto.TruckId, dto.Notes, MovementType.Exit);

@@ -1,25 +1,29 @@
+using System.Text;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
-using System.Text;
+using TruckYard.Security;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 Console.OutputEncoding = Encoding.UTF8;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers()
+builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()))
     .AddJsonOptions(opts =>
     {
         opts.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
-
-
-
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddDataProtection()
+    .SetApplicationName("TruckYard")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "data", "keys")));
+builder.Services.AddYardSecurity();
+builder.Services.AddSingleton<FirstAccess>();
 
 var app = builder.Build();
 
@@ -27,28 +31,38 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
+    scope.ServiceProvider.GetRequiredService<FirstAccess>().Prepare(!db.Users.Any());
 }
 
-app.MapGet("/", () => Results.Redirect("/patio.html"));
-app.UseSwagger();
-app.UseSwaggerUI();
-
-// Arquivos estáticos (HTML, CSS, JS)
-app.UseStaticFiles();
-
-// Pasta de uploads
-var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "uploads");
-if (!Directory.Exists(uploadsPath)) Directory.CreateDirectory(uploadsPath);
-
-app.UseStaticFiles(new StaticFileOptions
-{
-    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsPath),
-    RequestPath = "/uploads"
-});
-
 app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
 
-app.MapControllers();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    if (context.Request.Path.StartsWithSegments("/swagger") && !context.User.IsInRole(Roles.Admin))
+    {
+        context.Response.StatusCode = context.User.Identity?.IsAuthenticated == true ? 403 : 401;
+        return;
+    }
+    await next();
+});
+app.UseSwagger();
+app.UseSwaggerUI(options => options.UseRequestInterceptor(
+    "function(request) { " +
+    "if (request.method === 'GET') return request; " +
+    "return fetch('/api/session').then(r => r.json()).then(session => { " +
+    "request.headers['X-CSRF-TOKEN'] = session.token; return request; }); }"));
+
+IResult Page(string file) => Results.File(Path.Combine(app.Environment.ContentRootPath, "Pages", file), "text/html; charset=utf-8");
+app.MapGet("/", (HttpContext context) =>
+    Results.Redirect(context.User.IsInRole(Roles.Manager) ? "/dashboard.html" : "/patio.html")).RequireAuthorization();
+app.MapGet("/patio.html", () => Page("patio.html")).RequireAuthorization("Operate");
+app.MapGet("/dashboard.html", () => Page("dashboard.html")).RequireAuthorization();
+app.MapGet("/admin.html", () => Page("admin.html")).RequireAuthorization("Admin");
+app.MapControllers().RequireAuthorization();
 
 app.Run();
 

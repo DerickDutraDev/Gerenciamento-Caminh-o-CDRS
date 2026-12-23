@@ -1,13 +1,15 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Dashboard — TruckYard</title>
     <link rel="stylesheet" href="/styles/dashboard.css">
+    <link rel="stylesheet" href="/styles/account.css">
 </head>
 <body>
     <div class="wrap">
+        <nav id="account" aria-label="Minha conta"></nav>
         <header class="topbar">
             <div class="brand">
                 <div class="logo">🚚</div>
@@ -70,6 +72,7 @@
             <button class="btn small">Enviar NF-e</button>
         </form>
     </template>
+    <script src="/scripts/session.js"></script>
     <script src="/scripts/status.js"></script>
     <script src="/scripts/dashboard.js" type="module"></script>
 </body>

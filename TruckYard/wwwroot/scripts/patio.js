@@ -1,4 +1,11 @@
-﻿const api = {
+let isAdmin = false;
+
+function escapeHtml(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+const api = {
     trucks: '/api/trucks',
     patio: '/api/trucks/patio',
     movements: '/api/movements',
@@ -59,7 +66,7 @@ async function fetchYard() {
     const refreshBtn = document.getElementById('refresh');
     setLoading(refreshBtn, true);
     try {
-        const res = await fetch(api.trucks);
+        const res = await yardRequest(api.trucks);
         if (!res.ok) throw new Error('Falha ao carregar caminhões');
         const trucks = await res.json();
         const picker = document.getElementById('truckIdInput');
@@ -92,8 +99,8 @@ function renderYard(trucks) {
     root.innerHTML = trucks.map(t => `
     <div class="truck" data-id="${t.id}">
       <div>
-        <div><b>${t.plate}</b> — ${t.model}</div>
-        <div class="meta">Motorista: ${t.driverName} • Status: ${statusLabels[t.status]}</div>
+        <div><b>${escapeHtml(t.plate)}</b> — ${escapeHtml(t.model)}</div>
+        <div class="meta">Motorista: ${escapeHtml(t.driverName)} • Status: ${statusLabels[t.status]}</div>
         <div class="small">Última atualização: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
       </div>
       <div class="actions">
@@ -107,21 +114,21 @@ function renderYard(trucks) {
 
 window.selectTruck = async function (id) {
     try {
-        const res = await fetch(`${api.trucks}/${id}`);
+        const res = await yardRequest(`${api.trucks}/${id}`);
         if (!res.ok) throw new Error('Caminhão não encontrado');
         const t = await res.json();
         document.getElementById('selected-info').innerHTML = `
-        <div><b>${t.plate}</b> — ${t.model}</div>
-        <div class="small">Motorista: ${t.driverName}</div>
+        <div><b>${escapeHtml(t.plate)}</b> — ${escapeHtml(t.model)}</div>
+        <div class="small">Motorista: ${escapeHtml(t.driverName)}</div>
         <div class="small">Status: ${statusLabels[t.status]}</div>
         <div style="margin-top:12px">
           <button onclick="openEdit(${t.id})" class="btn">Editar</button>
-          <button onclick="deleteTruck(${t.id})" style="background:#db5245">Remover</button>
+          <button ${isAdmin ? '' : 'hidden'} onclick="deleteTruck(${t.id})" style="background:#db5245">Remover</button>
         </div>
         <div id="trip-panel"></div>
         <div style="margin-top:16px">
           <h4>Cargas</h4>
-          <div id="cargo-list">${t.cargos.map(c => `<div class="small">${c.description} — ${c.weightKg}kg</div>`).join('') || '<div class="small">Nenhuma carga</div>'}</div>
+          <div id="cargo-list">${t.cargos.map(c => `<div class="small">${escapeHtml(c.description)} — ${c.weightKg}kg</div>`).join('') || '<div class="small">Nenhuma carga</div>'}</div>
           <hr/>
           <div style="margin-top:12px">
             <input id="newCargoDesc" placeholder="Descrição" class="small-input"/>
@@ -141,7 +148,7 @@ window.selectTruck = async function (id) {
 async function renderTrip(truck) {
     const panel = document.getElementById('trip-panel');
     const url = api.trucks + '/' + truck.id + '/trips';
-    const response = await fetch(url);
+    const response = await yardRequest(url);
     if (!response.ok) throw new Error('Falha ao consultar viagens');
     const trips = await response.json();
     const open = trips.find(trip => !trip.completedAt);
@@ -153,7 +160,7 @@ async function renderTrip(truck) {
             event.preventDefault();
             const body = Object.fromEntries(new FormData(event.target));
             try {
-                const result = await fetch(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+                const result = await yardRequest(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
                 if (!result.ok) throw new Error(await result.text());
                 await selectTruck(truck.id);
             } catch (error) { showToast(error.message, 'error'); }
@@ -163,17 +170,17 @@ async function renderTrip(truck) {
 
 window.openEdit = async function (id) {
     try {
-        const res = await fetch(`${api.trucks}/${id}`);
+        const res = await yardRequest(`${api.trucks}/${id}`);
         if (!res.ok) throw new Error('Falha ao carregar dados do caminhão');
         const t = await res.json();
         const html = `
         <div>
           <div class="form-row">
-            <input id="editPlate" value="${t.plate}" placeholder="Placa"/>
-            <input id="editModel" value="${t.model}" placeholder="Modelo"/>
+            <input id="editPlate" value="${escapeHtml(t.plate)}" placeholder="Placa"/>
+            <input id="editModel" value="${escapeHtml(t.model)}" placeholder="Modelo"/>
           </div>
           <div class="form-row">
-            <input id="editDriver" value="${t.driverName}" placeholder="Motorista"/>
+            <input id="editDriver" value="${escapeHtml(t.driverName)}" placeholder="Motorista"/>
             <select id="editStatus">
               <option value='Available' ${t.status === 'Available' ? 'selected' : ''}>Disponível</option>
               <option value='InYard' ${t.status === 'InYard' ? 'selected' : ''}>No pátio</option>
@@ -210,7 +217,7 @@ window.saveEdit = async function (id) {
     setLoading(btn, true);
 
     try {
-        const res = await fetch(`/api/trucks/${id}`, {
+        const res = await yardRequest(`/api/trucks/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -234,7 +241,7 @@ window.saveEdit = async function (id) {
 window.deleteTruck = async function (id) {
     if (!confirm('Tem certeza que deseja remover este caminhão? Esta ação não pode ser desfeita.')) return;
     try {
-        const res = await fetch(`/api/trucks/${id}`, { method: 'DELETE' });
+        const res = await yardRequest(`/api/trucks/${id}`, { method: 'DELETE' });
         if (res.ok) {
             showToast('Caminhão removido com sucesso');
             fetchYard();
@@ -249,7 +256,7 @@ window.deleteTruck = async function (id) {
 
 window.setStatus = async function (id, status) {
     try {
-        const r = await fetch(`/api/trucks/${id}`);
+        const r = await yardRequest(`/api/trucks/${id}`);
         if (!r.ok) throw new Error('Falha ao carregar caminhão');
         const t = await r.json();
         const payload = {
@@ -259,7 +266,7 @@ window.setStatus = async function (id, status) {
             status,
             isInYard: t.isInYard
         };
-        const res = await fetch(`/api/trucks/${id}`, {
+        const res = await yardRequest(`/api/trucks/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -280,7 +287,7 @@ window.registerEntry = async function (id) {
     setLoading(btn, true);
     try {
         const payload = { truckId: id, notes: 'Entrada registrada via UI' };
-        const res = await fetch(api.movements + '/entry', {
+        const res = await yardRequest(api.movements + '/entry', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -300,7 +307,7 @@ window.registerEntry = async function (id) {
 
 window.registerExit = async function (id) {
     try {
-        const response = await fetch(api.trucks + '/' + id + '/trips');
+        const response = await yardRequest(api.trucks + '/' + id + '/trips');
         if (!response.ok) throw new Error('Falha ao consultar destino.');
         const open = (await response.json()).find(trip => !trip.completedAt);
         const question = open ? 'Confirmar saída para ' + open.destination + '?' : 'Registrar saída deste caminhão?';
@@ -310,7 +317,7 @@ window.registerExit = async function (id) {
     setLoading(btn, true);
     try {
         const payload = { truckId: id, notes: 'Saída registrada via UI' };
-        const res = await fetch(api.movements + '/exit', {
+        const res = await yardRequest(api.movements + '/exit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -339,7 +346,7 @@ window.addCargo = async function (truckId) {
 
     try {
         const payload = { description: desc, weightKg: weight, truckId };
-        const res = await fetch(api.cargo, {
+        const res = await yardRequest(api.cargo, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -383,7 +390,7 @@ document.getElementById('createTruck').addEventListener('click', async () => {
 
     const payload = { plate, model, driverName: driver, status, isInYard: status === 'InYard' };
     try {
-        const res = await fetch('/api/trucks', {
+        const res = await yardRequest('/api/trucks', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -419,7 +426,7 @@ document.getElementById('btn-exit').addEventListener('click', () => {
 
 document.getElementById('open-dashboard').addEventListener('click', () => location.href = '/dashboard.html');
 
-// Inicialização
-fetchYard();
-
-
+sessionReady.then(session => {
+    isAdmin = session.role === 'Administrador';
+    return fetchYard();
+}).catch(error => showToast(error.message, 'error'));

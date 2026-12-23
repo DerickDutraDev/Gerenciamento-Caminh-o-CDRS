@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
@@ -15,6 +16,7 @@ public class TripsController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> List(int truckId) =>
         Ok(await db.Trips.Where(t => t.TruckId == truckId).OrderByDescending(t => t.Id).ToListAsync());
 
+    [Authorize(Policy = "Operate")]
     [HttpPost]
     public async Task<IActionResult> Create(int truckId, Plan plan)
     {
