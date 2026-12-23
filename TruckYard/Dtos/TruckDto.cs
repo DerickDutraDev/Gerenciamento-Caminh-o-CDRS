@@ -12,7 +12,19 @@ public class TruckDto
     public DateTime? LastUpdate { get; set; }
     public bool IsInYard { get; set; }
 
-    public List<CargoDto>? Cargos { get; set; } 
-    public List<MovementDto>? Movements { get; set; } 
-}
+    public List<CargoDto> Cargos { get; set; } = [];
+    public List<MovementDto> Movements { get; set; } = [];
 
+    public static TruckDto From(Truck truck) => new()
+    {
+        Id = truck.Id,
+        Plate = truck.Plate,
+        Model = truck.Model,
+        DriverName = truck.DriverName,
+        Status = truck.Status.ToString(),
+        IsInYard = truck.IsInYard,
+        LastUpdate = truck.LastUpdate,
+        Cargos = truck.Cargos.Select(CargoDto.From).ToList(),
+        Movements = truck.Movements.Select(MovementDto.From).ToList()
+    };
+}

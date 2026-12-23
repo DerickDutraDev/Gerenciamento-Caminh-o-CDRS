@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using TruckYard.Models;
@@ -6,11 +6,11 @@ using TruckYard.Dtos;
 
 namespace TruckYard.Controllers;
 
-[ApiController]
-[Route("api/[controller]")]
 /// <summary>
 /// Gerencia as cargas transportadas pelos caminhões.
 /// </summary>
+[ApiController]
+[Route("api/[controller]")]
 public class CargoController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -33,14 +33,8 @@ public class CargoController : ControllerBase
 
         var cargos = await _db.Cargos
             .Where(c => c.TruckId == truckId)
-            .Select(c => new CargoDto
-            {
-                Id = c.Id,
-                Description = c.Description,
-                TripId = c.TripId,
-                WeightKg = c.WeightKg,
-                TruckId = c.TruckId
-            })
+            .AsNoTracking()
+            .Select(c => CargoDto.From(c))
             .ToListAsync();
 
         return Ok(cargos);
@@ -70,17 +64,6 @@ public class CargoController : ControllerBase
         _db.Cargos.Add(cargo);
         await _db.SaveChangesAsync();
 
-        var result = new CargoDto
-        {
-            Id = cargo.Id,
-            Description = cargo.Description,
-            TripId = cargo.TripId,
-            WeightKg = cargo.WeightKg,
-            TruckId = cargo.TruckId
-        };
-
-        return Ok(result);
+        return Ok(CargoDto.From(cargo));
     }
 }
-
-

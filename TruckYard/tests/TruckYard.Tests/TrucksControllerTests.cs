@@ -85,4 +85,43 @@ public class TrucksControllerTests
         Assert.Single(trucks);
         Assert.Equal("IN-YARD", trucks.First().Plate);
     }
+
+    [Fact]
+    public async Task TruckQueriesIncludeTheSameCargoAndMovementHistory()
+    {
+        using var db = GetDatabaseContext();
+        var timestamp = new DateTime(2026, 4, 12, 9, 30, 0, DateTimeKind.Utc);
+        var truck = new Truck
+        {
+            Plate = "ABC-1234",
+            IsInYard = true,
+            Cargos = { new Cargo { Description = "Caixas", WeightKg = 42 } },
+            Movements = { new Movement { Type = MovementType.Entry, Timestamp = timestamp } }
+        };
+        db.Trucks.Add(truck);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var controller = new TrucksController(db);
+        var all = Assert.IsType<OkObjectResult>(await controller.GetAll());
+        var yard = Assert.IsType<OkObjectResult>(await controller.GetYard());
+        var details = Assert.IsType<OkObjectResult>(await controller.GetById(truck.Id));
+        TruckDto[] results =
+        [
+            Assert.Single(Assert.IsAssignableFrom<IEnumerable<TruckDto>>(all.Value)),
+            Assert.Single(Assert.IsAssignableFrom<IEnumerable<TruckDto>>(yard.Value)),
+            Assert.IsType<TruckDto>(details.Value)
+        ];
+
+        foreach (var result in results)
+        {
+            var cargo = Assert.Single(result.Cargos);
+            Assert.Equal(truck.Id, cargo.TruckId);
+            Assert.Equal(42m, cargo.WeightKg);
+            var entry = Assert.Single(result.Movements);
+            Assert.Equal(truck.Id, entry.TruckId);
+            Assert.Equal(timestamp, entry.Timestamp);
+            Assert.Equal("Entry", entry.Type);
+        }
+    }
 }

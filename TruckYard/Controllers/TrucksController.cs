@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using TruckYard.Models;
@@ -15,10 +15,13 @@ public class TrucksController : ControllerBase
 {
     private readonly AppDbContext _db;
 
-    public TrucksController(AppDbContext db)
-    {
-        _db = db;
-    }
+    public TrucksController(AppDbContext db) => _db = db;
+
+    private IQueryable<Truck> TrucksWithHistory() => _db.Trucks
+        .AsNoTracking()
+        .AsSplitQuery()
+        .Include(t => t.Cargos)
+        .Include(t => t.Movements);
 
     /// <summary>
     /// Obtém todos os caminhões cadastrados.
@@ -27,36 +30,8 @@ public class TrucksController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
-        var trucks = await _db.Trucks
-            .Include(t => t.Cargos)
-            .Include(t => t.Movements)
-            .ToListAsync();
-
-        var dto = trucks.Select(t => new TruckDto
-        {
-            Id = t.Id,
-            Plate = t.Plate,
-            Model = t.Model,
-            DriverName = t.DriverName,
-            Status = t.Status.ToString(),
-            LastUpdate = t.LastUpdate,
-            IsInYard = t.IsInYard,
-            Cargos = t.Cargos.Select(c => new CargoDto
-            {
-                Id = c.Id,
-                Description = c.Description,
-                TripId = c.TripId,
-                WeightKg = c.WeightKg
-            }).ToList(),
-            Movements = t.Movements.Select(m => new MovementDto
-            {
-                Id = m.Id,
-                Type = m.Type.ToString(),
-                Notes = m.Notes
-            }).ToList()
-        });
-
-        return Ok(dto);
+        var trucks = await TrucksWithHistory().ToListAsync();
+        return Ok(trucks.Select(TruckDto.From));
     }
 
     /// <summary>
@@ -66,37 +41,8 @@ public class TrucksController : ControllerBase
     [HttpGet("patio")]
     public async Task<IActionResult> GetYard()
     {
-        var trucks = await _db.Trucks
-            .Where(t => t.IsInYard)
-            .Include(t => t.Cargos)
-            .Include(t => t.Movements)
-            .ToListAsync();
-
-        var dto = trucks.Select(t => new TruckDto
-        {
-            Id = t.Id,
-            Plate = t.Plate,
-            Model = t.Model,
-            DriverName = t.DriverName,
-            Status = t.Status.ToString(),
-            LastUpdate = t.LastUpdate,
-            IsInYard = t.IsInYard,
-            Cargos = t.Cargos.Select(c => new CargoDto
-            {
-                Id = c.Id,
-                Description = c.Description,
-                TripId = c.TripId,
-                WeightKg = c.WeightKg
-            }).ToList(),
-            Movements = t.Movements.Select(m => new MovementDto
-            {
-                Id = m.Id,
-                Type = m.Type.ToString(),
-                Notes = m.Notes
-            }).ToList()
-        });
-
-        return Ok(dto);
+        var trucks = await TrucksWithHistory().Where(t => t.IsInYard).ToListAsync();
+        return Ok(trucks.Select(TruckDto.From));
     }
 
     /// <summary>
@@ -107,38 +53,8 @@ public class TrucksController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
-        var t = await _db.Trucks
-            .Include(t => t.Cargos)
-            .Include(t => t.Movements)
-            .FirstOrDefaultAsync(t => t.Id == id);
-
-        if (t == null) return NotFound("Truck not found");
-
-        var dto = new TruckDto
-        {
-            Id = t.Id,
-            Plate = t.Plate,
-            Model = t.Model,
-            DriverName = t.DriverName,
-            Status = t.Status.ToString(),
-            LastUpdate = t.LastUpdate,
-            IsInYard = t.IsInYard,
-            Cargos = t.Cargos.Select(c => new CargoDto
-            {
-                Id = c.Id,
-                Description = c.Description,
-                TripId = c.TripId,
-                WeightKg = c.WeightKg
-            }).ToList(),
-            Movements = t.Movements.Select(m => new MovementDto
-            {
-                Id = m.Id,
-                Type = m.Type.ToString(),
-                Notes = m.Notes
-            }).ToList()
-        };
-
-        return Ok(dto);
+        var truck = await TrucksWithHistory().FirstOrDefaultAsync(t => t.Id == id);
+        return truck == null ? NotFound("Truck not found") : Ok(TruckDto.From(truck));
     }
 
     /// <summary>
@@ -225,6 +141,3 @@ public class TrucksController : ControllerBase
         return Ok("Truck removed");
     }
 }
-
-
-
