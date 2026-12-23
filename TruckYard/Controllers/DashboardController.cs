@@ -4,28 +4,18 @@ using TruckYard.Data;
 
 namespace TruckYard.Controllers;
 
-/// <summary>
-/// Fornece dados consolidados para o painel de controle (Dashboard).
-/// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class DashboardController : ControllerBase
+public class DashboardController(AppDbContext db) : ControllerBase
 {
-    private readonly AppDbContext _db;
-    public DashboardController(AppDbContext db) => _db = db;
-
-    /// <summary>
-    /// Obtém contagens e estatísticas gerais dos caminhões.
-    /// </summary>
-    /// <returns>Objeto contendo totais por status.</returns>
     [HttpGet]
     public async Task<IActionResult> Get()
     {
-        var totalTrucks = await _db.Trucks.CountAsync();
-        var inYard = await _db.Trucks.CountAsync(t => t.IsInYard);
-        var loading = await _db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.Loading);
-        var inTransit = await _db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.InTransit);
-        var maintenance = await _db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.Maintenance);
+        var totalTrucks = await db.Trucks.CountAsync();
+        var inYard = await db.Trucks.CountAsync(t => t.IsInYard);
+        var loading = await db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.Loading);
+        var inTransit = await db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.InTransit);
+        var maintenance = await db.Trucks.CountAsync(t => t.Status == Models.TruckStatus.Maintenance);
 
         return Ok(new
         {

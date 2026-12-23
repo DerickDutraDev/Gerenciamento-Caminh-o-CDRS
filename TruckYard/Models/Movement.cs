@@ -10,7 +10,6 @@ public class Movement
 
     public string? Notes { get; set; }
 
-    //truck
     public int TruckId { get; set; }
     public Truck Truck { get; set; } = null!;
 }
