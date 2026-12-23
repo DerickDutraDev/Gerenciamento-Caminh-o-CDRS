@@ -9,7 +9,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build --target tests .
+      - name: Executar xUnit e gerar cobertura
+        run: docker build --target coverage --output type=local,dest=coverage .
+      - name: Resumir cobertura
+        run: cat coverage/Summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Disponibilizar relatório de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-xunit
+          path: coverage/
+          if-no-files-found: error
       - run: docker compose up --build -d
       - run: pwsh -File scripts/Test-Integration.ps1
       - if: startsWith(github.ref, 'refs/tags/v')
@@ -49,4 +58,3 @@ jobs:
           docker load -i truckyard.tar
           docker tag truckyard:validated "$image"
           docker push "$image"
-

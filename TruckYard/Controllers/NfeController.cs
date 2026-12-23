@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using TruckYard.Models;
@@ -35,8 +35,7 @@ public class NfeController : ControllerBase
         var fileName = $"{Guid.NewGuid()}_{file.FileName}";
         var fullPath = Path.Combine(folder, fileName);
 
-        var tripId = await _db.Trips.Where(t => t.TruckId == truckId && t.CompletedAt == null)
-            .Select(t => (int?)t.Id).SingleOrDefaultAsync();
+        var tripId = await _db.OpenTripIdAsync(truckId);
         if (expectedTripId.HasValue && expectedTripId != (tripId ?? 0))
             return Conflict("A viagem mudou. Atualize o painel antes de enviar o documento.");
         var nfe = new Nfe
@@ -92,8 +91,3 @@ public class NfeController : ControllerBase
         return File(fileBytes, "application/octet-stream", nfe.FileName);
     }
 }
-
-
-
-
-

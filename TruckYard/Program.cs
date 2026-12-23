@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using System.Text;
 
@@ -33,7 +33,7 @@ app.MapGet("/", () => Results.Redirect("/patio.html"));
 app.UseSwagger();
 app.UseSwaggerUI();
 
-// Arquivos est�ticos (HTML, CSS, JS)
+// Arquivos estáticos (HTML, CSS, JS)
 app.UseStaticFiles();
 
 // Pasta de uploads
@@ -52,3 +52,4 @@ app.MapControllers();
 
 app.Run();
 
+public partial class Program { }

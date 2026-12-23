@@ -1,4 +1,4 @@
-﻿# TruckYard
+# TruckYard
 
 [![Integração contínua](https://github.com/DerickDutraDev/Gerenciamento-Caminh-o-CDRS/actions/workflows/truckyard.yml/badge.svg?branch=main)](https://github.com/DerickDutraDev/Gerenciamento-Caminh-o-CDRS/actions/workflows/truckyard.yml)
 
@@ -34,6 +34,14 @@ Antes, o operador precisava informar o ID para registrar a entrada. Agora escolh
 docker build --target tests .
 ```
 
+A suíte xUnit cobre regras de negócio, consultas, transações em SQLite em memória e chamadas HTTP com banco e anexos temporários. Para gerar o mesmo relatório de cobertura da CI, execute na raiz do repositório e abra `TruckYard/TestResults/coverage/index.html`.
+
+```sh
+docker build --target coverage --output type=local,dest=TruckYard/TestResults/coverage .
+```
+
+No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. O roteiro de integração do Docker Compose roda em uma etapa separada.
+
 Para testar a integração, suba uma instância descartável e execute `pwsh -File scripts/Test-Integration.ps1`. O script cadastra dados de demonstração e verifica entradas, duplicidade, carga, saída e histórico pela API.
 
 O GitHub Actions executa os testes em pull requests e pushes na main. Uma tag como `v1.0.0` também publica a imagem validada pelo fluxo em `ghcr.io/derickdutradev/truckyard:v1.0.0`. A implantação pública depende da escolha de hospedagem e armazenamento persistente.
@@ -41,5 +49,3 @@ O GitHub Actions executa os testes em pull requests e pushes na main. Uma tag co
 ## Viagens
 
 Nos detalhes do caminhão no pátio, informe origem e destino para planejar uma viagem. Cada caminhão pode ter uma viagem aberta. A confirmação de saída mostra o destino e registra a partida. A próxima entrada conclui a viagem e libera o caminhão para outra. Cargas e notas adicionadas durante uma viagem aberta ficam vinculadas a ela. Registros anteriores continuam associados ao veículo.
-
-

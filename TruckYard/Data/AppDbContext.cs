@@ -13,6 +13,11 @@ public class AppDbContext : DbContext
     public DbSet<Movement> Movements => Set<Movement>();
     public DbSet<Nfe> Nfes => Set<Nfe>();
 
+    public IQueryable<Trip> OpenTripsFor(int truckId) =>
+        Trips.Where(trip => trip.TruckId == truckId && trip.CompletedAt == null);
+
+    public Task<int?> OpenTripIdAsync(int truckId) =>
+        OpenTripsFor(truckId).Select(trip => (int?)trip.Id).SingleOrDefaultAsync();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

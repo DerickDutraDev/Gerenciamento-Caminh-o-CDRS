@@ -8,4 +8,12 @@ public class Trip
     public string Destination { get; set; } = "";
     public DateTime? DepartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
+
+    internal void ApplyMovement(MovementType type, DateTime timestamp)
+    {
+        if (type == MovementType.Exit)
+            DepartedAt = timestamp;
+        else if (type == MovementType.Entry && DepartedAt.HasValue)
+            CompletedAt = timestamp;
+    }
 }

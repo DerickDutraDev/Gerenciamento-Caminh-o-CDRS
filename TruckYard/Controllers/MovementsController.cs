@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using TruckYard.Models;
@@ -6,11 +6,11 @@ using TruckYard.Dtos;
 
 namespace TruckYard.Controllers;
 
-[ApiController]
-[Route("api/[controller]")]
 /// <summary>
 /// Gerencia o registro de entradas e saídas (movimentações) dos caminhões.
 /// </summary>
+[ApiController]
+[Route("api/[controller]")]
 public class MovementsController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -28,20 +28,12 @@ public class MovementsController : ControllerBase
     public async Task<IActionResult> GetAll()
     {
         var list = await _db.Movements
+            .AsNoTracking()
             .Include(m => m.Truck)
             .OrderByDescending(m => m.Timestamp)
             .ToListAsync();
 
-        var dtoList = list.Select(m => new MovementDto
-        {
-            Id = m.Id,
-            TruckId = m.TruckId, Plate = m.Truck?.Plate,
-            Type = m.Type.ToString(),
-            Timestamp = m.Timestamp,
-            Notes = m.Notes
-        });
-
-        return Ok(dtoList);
+        return Ok(list.Select(MovementDto.From));
     }
 
     /// <summary>
@@ -65,36 +57,17 @@ public class MovementsController : ControllerBase
         await using var transaction = await _db.Database.BeginTransactionAsync();
         var truck = await _db.Trucks.FindAsync(truckId);
         if (truck == null) return NotFound("Caminhão não encontrado.");
-        var entering = type == MovementType.Entry;
-        if (!truck.CanRegister(type))
-            return Conflict(entering ? "O caminhão já está no pátio." : "O caminhão já está fora do pátio.");
 
-        var now = DateTime.UtcNow;
-        var trip = await _db.Trips.SingleOrDefaultAsync(t => t.TruckId == truckId && t.CompletedAt == null);
-        if (trip != null)
-        {
-            if (!entering) trip.DepartedAt = now;
-            else if (trip.DepartedAt.HasValue) trip.CompletedAt = now;
-        }
-        truck.IsInYard = entering;
-        truck.Status = entering ? TruckStatus.InYard : TruckStatus.InTransit;
-        truck.LastUpdate = now;
-        var movement = new Movement { TruckId = truckId, Notes = notes, Timestamp = now, Type = type };
+        var trip = await _db.OpenTripsFor(truckId).SingleOrDefaultAsync();
+        var movement = truck.RegisterMovement(type, DateTime.UtcNow, notes, trip);
+        if (movement == null)
+            return Conflict(type == MovementType.Entry
+                ? "O caminhão já está no pátio."
+                : "O caminhão já está fora do pátio.");
+
         _db.Movements.Add(movement);
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();
-        var result = new MovementDto
-        {
-            Id = movement.Id,
-            TruckId = movement.TruckId,
-            Type = movement.Type.ToString(),
-            Timestamp = movement.Timestamp,
-            Notes = movement.Notes
-        };
-
-        return Ok(result);
+        return Ok(MovementDto.From(movement));
     }
 }
-
-
-

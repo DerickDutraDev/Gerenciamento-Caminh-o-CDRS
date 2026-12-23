@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
 using TruckYard.Models;
@@ -24,10 +24,8 @@ public class TripsController(AppDbContext db) : ControllerBase
         await using var transaction = await db.Database.BeginTransactionAsync();
         var truck = await db.Trucks.FindAsync(truckId);
         if (truck == null) return NotFound();
-        if (!truck.IsInYard || truck.Status == TruckStatus.Maintenance)
-            return Conflict("O caminhão precisa estar no pátio e disponível.");
-        if (await db.Trips.AnyAsync(t => t.TruckId == truckId && t.CompletedAt == null))
-            return Conflict("Conclua a viagem aberta antes de planejar outra.");
+        var conflict = truck.TripPlanningConflict(await db.OpenTripsFor(truckId).AnyAsync());
+        if (conflict != null) return Conflict(conflict);
 
         var trip = new Trip { TruckId = truckId, Origin = plan.Origin.Trim(), Destination = plan.Destination.Trim() };
         db.Trips.Add(trip);
