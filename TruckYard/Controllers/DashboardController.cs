@@ -4,11 +4,11 @@ using TruckYard.Data;
 
 namespace TruckYard.Controllers;
 
-[ApiController]
-[Route("api/[controller]")]
 /// <summary>
 /// Fornece dados consolidados para o painel de controle (Dashboard).
 /// </summary>
+[ApiController]
+[Route("api/[controller]")]
 public class DashboardController : ControllerBase
 {
     private readonly AppDbContext _db;

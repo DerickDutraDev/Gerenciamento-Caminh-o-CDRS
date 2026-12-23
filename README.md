@@ -34,13 +34,13 @@ Antes, o operador precisava informar o ID para registrar a entrada. Agora escolh
 docker build --target tests .
 ```
 
-A suíte xUnit inclui testes das regras de negócio, dos controllers e da persistência em SQLite em memória. Para gerar o mesmo relatório de cobertura da CI, execute na raiz do repositório e abra `TruckYard/TestResults/coverage/index.html`.
+A suíte xUnit cobre regras de negócio, consultas, transações em SQLite em memória e chamadas HTTP com banco e anexos temporários. Para gerar o mesmo relatório de cobertura da CI, execute na raiz do repositório e abra `TruckYard/TestResults/coverage/index.html`.
 
 ```sh
 docker build --target coverage --output type=local,dest=TruckYard/TestResults/coverage .
 ```
 
-No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. O teste HTTP roda em uma etapa separada.
+No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. O roteiro de integração do Docker Compose roda em uma etapa separada.
 
 Para testar a integração, suba uma instância descartável e execute `pwsh -File scripts/Test-Integration.ps1`. O script cadastra dados de demonstração e verifica entradas, duplicidade, carga, saída e histórico pela API.
 
