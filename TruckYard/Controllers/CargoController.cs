@@ -51,8 +51,7 @@ public class CargoController : ControllerBase
         var truck = await _db.Trucks.FindAsync(dto.TruckId);
         if (truck == null) return NotFound("Truck not found");
 
-        var tripId = await _db.Trips.Where(t => t.TruckId == dto.TruckId && t.CompletedAt == null)
-            .Select(t => (int?)t.Id).SingleOrDefaultAsync();
+        var tripId = await _db.OpenTripIdAsync(dto.TruckId);
         var cargo = new Cargo
         {
             Description = dto.Description,

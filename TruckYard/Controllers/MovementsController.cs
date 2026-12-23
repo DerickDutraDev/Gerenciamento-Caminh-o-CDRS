@@ -57,21 +57,14 @@ public class MovementsController : ControllerBase
         await using var transaction = await _db.Database.BeginTransactionAsync();
         var truck = await _db.Trucks.FindAsync(truckId);
         if (truck == null) return NotFound("Caminhão não encontrado.");
-        var entering = type == MovementType.Entry;
-        if (!truck.CanRegister(type))
-            return Conflict(entering ? "O caminhão já está no pátio." : "O caminhão já está fora do pátio.");
 
-        var now = DateTime.UtcNow;
-        var trip = await _db.Trips.SingleOrDefaultAsync(t => t.TruckId == truckId && t.CompletedAt == null);
-        if (trip != null)
-        {
-            if (!entering) trip.DepartedAt = now;
-            else if (trip.DepartedAt.HasValue) trip.CompletedAt = now;
-        }
-        truck.IsInYard = entering;
-        truck.Status = entering ? TruckStatus.InYard : TruckStatus.InTransit;
-        truck.LastUpdate = now;
-        var movement = new Movement { TruckId = truckId, Notes = notes, Timestamp = now, Type = type };
+        var trip = await _db.OpenTripsFor(truckId).SingleOrDefaultAsync();
+        var movement = truck.RegisterMovement(type, DateTime.UtcNow, notes, trip);
+        if (movement == null)
+            return Conflict(type == MovementType.Entry
+                ? "O caminhão já está no pátio."
+                : "O caminhão já está fora do pátio.");
+
         _db.Movements.Add(movement);
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();

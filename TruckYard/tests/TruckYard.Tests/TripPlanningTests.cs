@@ -1,0 +1,22 @@
+using TruckYard.Models;
+
+namespace TruckYard.Tests;
+
+public class TripPlanningTests
+{
+    [Theory]
+    [InlineData(false, TruckStatus.Available, false, false)]
+    [InlineData(true, TruckStatus.Maintenance, false, false)]
+    [InlineData(true, TruckStatus.InYard, true, false)]
+    [InlineData(true, TruckStatus.InYard, false, true)]
+    [InlineData(true, TruckStatus.Loading, false, true)]
+    public void PlanningRequiresAnAvailableTruckWithoutAnOpenTrip(
+        bool inYard, TruckStatus status, bool hasOpenTrip, bool allowed)
+    {
+        var truck = new Truck { IsInYard = inYard, Status = status };
+
+        var conflict = truck.TripPlanningConflict(hasOpenTrip);
+
+        Assert.Equal(allowed, conflict == null);
+    }
+}
