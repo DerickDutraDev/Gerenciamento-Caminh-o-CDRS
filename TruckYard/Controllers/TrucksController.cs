@@ -68,10 +68,8 @@ public class TrucksController : ControllerBase
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
-        if (!Enum.TryParse<TruckStatus>(dto.Status, true, out var status))
-        {
-            return BadRequest($"Status inválido. Valores permitidos: {string.Join(", ", Enum.GetNames<TruckStatus>())}");
-        }
+        if (!Truck.TryParseStatus(dto.Status, out var status))
+            return InvalidStatus();
 
         var truck = new Truck
         {
@@ -80,7 +78,7 @@ public class TrucksController : ControllerBase
             DriverName = dto.DriverName,
             Status = status,
             IsInYard = dto.IsInYard
-        };  
+        };
 
         _db.Trucks.Add(truck);
         await _db.SaveChangesAsync();
@@ -100,22 +98,15 @@ public class TrucksController : ControllerBase
         var t = await _db.Trucks.FindAsync(id);
         if (t == null) return NotFound("Truck not found");
 
-        if (dto.Plate != null) t.Plate = dto.Plate;
-        if (dto.Model != null) t.Model = dto.Model;
-        if (dto.DriverName != null) t.DriverName = dto.DriverName;
+        var status = t.Status;
+        if (dto.Status != null && !Truck.TryParseStatus(dto.Status, out status))
+            return InvalidStatus();
 
-        if (dto.Status != null)
-        {
-            if (!Enum.TryParse<TruckStatus>(dto.Status, true, out var status))
-            {
-                return BadRequest($"Status inválido. Valores permitidos: {string.Join(", ", Enum.GetNames<TruckStatus>())}");
-            }
-            t.Status = status;
-        }
-
-        if (dto.IsInYard.HasValue) 
-            t.IsInYard = dto.IsInYard.Value;
-
+        t.Plate = dto.Plate ?? t.Plate;
+        t.Model = dto.Model ?? t.Model;
+        t.DriverName = dto.DriverName ?? t.DriverName;
+        t.Status = status;
+        t.IsInYard = dto.IsInYard ?? t.IsInYard;
         t.LastUpdate = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
@@ -140,4 +131,7 @@ public class TrucksController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok("Truck removed");
     }
+
+    private BadRequestObjectResult InvalidStatus() =>
+        BadRequest($"Status inválido. Valores permitidos: {string.Join(", ", Enum.GetNames<TruckStatus>())}");
 }

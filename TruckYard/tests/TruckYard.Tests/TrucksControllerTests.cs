@@ -24,7 +24,7 @@ public class TrucksControllerTests
     public async Task GetAll_ReturnsOkResult_WithListOfTrucks()
     {
         // Arrange
-        var dbContext = GetDatabaseContext();
+        using var dbContext = GetDatabaseContext();
         dbContext.Trucks.Add(new Truck { Id = 1, Plate = "ABC-1234", Model = "Volvo", IsInYard = true });
         dbContext.Trucks.Add(new Truck { Id = 2, Plate = "XYZ-5678", Model = "Scania", IsInYard = false });
         await dbContext.SaveChangesAsync();
@@ -44,7 +44,7 @@ public class TrucksControllerTests
     public async Task AddTruck_ReturnsOkResult_WhenTruckIsCreated()
     {
         // Arrange
-        var dbContext = GetDatabaseContext();
+        using var dbContext = GetDatabaseContext();
         var controller = new TrucksController(dbContext);
         var newTruck = new TruckCreateDto
         {
@@ -69,7 +69,7 @@ public class TrucksControllerTests
     public async Task GetYard_ReturnsOnlyTrucksInYard()
     {
         // Arrange
-        var dbContext = GetDatabaseContext();
+        using var dbContext = GetDatabaseContext();
         dbContext.Trucks.Add(new Truck { Id = 1, Plate = "IN-YARD", IsInYard = true });
         dbContext.Trucks.Add(new Truck { Id = 2, Plate = "OUT-YARD", IsInYard = false });
         await dbContext.SaveChangesAsync();
@@ -123,5 +123,49 @@ public class TrucksControllerTests
             Assert.Equal(timestamp, entry.Timestamp);
             Assert.Equal("Entry", entry.Type);
         }
+    }
+
+    [Fact]
+    public async Task UpdateOnlyChangesProvidedFields()
+    {
+        using var db = GetDatabaseContext();
+        var truck = new Truck
+        {
+            Plate = "ABC-1234", Model = "Volvo", DriverName = "Ana",
+            IsInYard = true, Status = TruckStatus.InYard
+        };
+        db.Trucks.Add(truck);
+        await db.SaveChangesAsync();
+
+        var result = await new TrucksController(db).Update(truck.Id, new TruckUpdateDto { DriverName = "João" });
+
+        Assert.IsType<OkObjectResult>(result);
+        await db.Entry(truck).ReloadAsync();
+        Assert.Equal("João", truck.DriverName);
+        Assert.Equal("ABC-1234", truck.Plate);
+        Assert.Equal("Volvo", truck.Model);
+        Assert.True(truck.IsInYard);
+        Assert.Equal(TruckStatus.InYard, truck.Status);
+    }
+
+    [Theory]
+    [InlineData("999")]
+    [InlineData("InYard,Loading")]
+    [InlineData("Desconhecido")]
+    public async Task InvalidStatusDoesNotCreateOrModifyTrucks(string status)
+    {
+        using var db = GetDatabaseContext();
+        var truck = new Truck { Plate = "ABC-1234" };
+        db.Trucks.Add(truck);
+        await db.SaveChangesAsync();
+        var controller = new TrucksController(db);
+
+        var create = await controller.AddTruck(new TruckCreateDto { Plate = "ABC-5678", Status = status });
+        var update = await controller.Update(truck.Id, new TruckUpdateDto { Plate = "ABC-0000", Status = status });
+
+        Assert.IsType<BadRequestObjectResult>(create);
+        Assert.IsType<BadRequestObjectResult>(update);
+        Assert.False(db.ChangeTracker.HasChanges());
+        Assert.Equal("ABC-1234", Assert.Single(db.Trucks).Plate);
     }
 }

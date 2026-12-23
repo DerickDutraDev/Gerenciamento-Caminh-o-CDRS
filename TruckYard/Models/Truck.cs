@@ -23,6 +23,9 @@ public class Truck
     public ICollection<Movement> Movements { get; set; } = new List<Movement>();
     public ICollection<Nfe> NFes { get; set; } = new List<Nfe>();
 
+    public static bool TryParseStatus(string value, out TruckStatus status) =>
+        Enum.TryParse(value, ignoreCase: true, out status) && Enum.IsDefined(status) && !value.Contains(',');
+
     public bool CanRegister(MovementType type) => type switch
     {
         MovementType.Entry => !IsInYard,
