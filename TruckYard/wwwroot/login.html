@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Entrar · TruckYard</title>
+    <link rel="stylesheet" href="/styles/account.css">
+</head>
+<body class="account login">
+    <main class="box">
+        <div class="brand-name">TruckYard</div>
+        <h1 id="heading">Entrar</h1>
+        <form id="login" hidden>
+            <div id="setup" hidden>
+                <p>Execute o comando na pasta do projeto e cole o código para criar a primeira conta.</p>
+                <code>docker compose exec web cat /app/data/first-access.txt</code>
+                <label>Código de primeiro acesso<input name="code" autocomplete="off" spellcheck="false"></label>
+            </div>
+            <label>Usuário<input name="username" autocomplete="username" required maxlength="256" autocapitalize="none"></label>
+            <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+            <small id="hint" hidden>Use 12 caracteres ou mais, com maiúsculas, minúsculas e números.</small>
+            <button type="submit">Entrar</button>
+        </form>
+        <p role="alert" id="notice"></p>
+    </main>
+    <script src="/scripts/session.js"></script>
+    <script src="/scripts/login.js" type="module"></script>
+</body>
+</html>

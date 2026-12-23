@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
@@ -45,6 +46,7 @@ public class CargoController : ControllerBase
     /// </summary>
     /// <param name="dto">Dados da carga.</param>
     /// <returns>Dados da carga criada.</returns>
+    [Authorize(Policy = "Operate")]
     [HttpPost]
     public async Task<IActionResult> AddCargo([FromBody] CargoCreateDto dto)
     {

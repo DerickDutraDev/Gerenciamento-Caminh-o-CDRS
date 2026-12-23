@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
@@ -19,6 +20,7 @@ public class NfeController : ControllerBase
         _env = env;
     }
 
+    [Authorize(Policy = "Operate")]
     [HttpPost("upload/{truckId}")]
     public async Task<IActionResult> UploadNfe(int truckId, IFormFile file, [FromQuery] int? expectedTripId = null)
     {

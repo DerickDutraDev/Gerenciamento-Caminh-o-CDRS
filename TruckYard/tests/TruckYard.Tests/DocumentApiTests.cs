@@ -1,37 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using TruckYard.Dtos;
 using TruckYard.Models;
 
 namespace TruckYard.Tests;
 
-public class DocumentApiTests : IDisposable
+public class DocumentApiTests : ApiTest
 {
-    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("truckyard-tests-");
-    private readonly WebApplicationFactory<Program> factory;
-    private readonly HttpClient client;
-
-    public DocumentApiTests()
-    {
-        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-        {
-            var database = Path.Combine(root.FullName, "yard.db");
-            builder.UseContentRoot(root.FullName);
-            builder.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={database};Pooling=False");
-        });
-        client = factory.CreateClient();
-    }
-
-    public void Dispose()
-    {
-        client.Dispose();
-        factory.Dispose();
-        root.Delete(recursive: true);
-    }
-
     private async Task<int> CreateTruck()
     {
         var truck = new TruckCreateDto
@@ -68,6 +44,10 @@ public class DocumentApiTests : IDisposable
         var note = await uploaded.Content.ReadFromJsonAsync<NfeDto>();
         Assert.NotNull(note);
 
+        using var guest = NewClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/uploads/" + note.FilePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync("/api/nfe/download/" + note.Id)).StatusCode);
+
         using var exit = await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id });
         exit.EnsureSuccessStatusCode();
         var dashboard = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
@@ -99,6 +79,6 @@ public class DocumentApiTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, missingTruck.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, missingFile.StatusCode);
-        Assert.Empty(Directory.GetFiles(Path.Combine(root.FullName, "uploads")));
+        Assert.Empty(root.GetFiles("*.txt", SearchOption.AllDirectories));
     }
 }
