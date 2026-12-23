@@ -4,7 +4,17 @@ COPY TruckYard/ .
 RUN dotnet publish TruckYard.csproj -c Release -o /out
 
 FROM build AS tests
-RUN dotnet test tests/TruckYard.Tests/TruckYard.Tests.csproj -c Release
+RUN dotnet test tests/TruckYard.Tests/TruckYard.Tests.csproj -c Release \
+    --collect:"XPlat Code Coverage" --results-directory /results \
+    -- DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude="[TruckYard]TruckYard.Migrations.*"
+
+FROM tests AS report
+RUN dotnet tool install dotnet-reportgenerator-globaltool --version 5.6.4 --tool-path /tools
+RUN /tools/reportgenerator "-reports:/results/**/coverage.cobertura.xml" \
+    "-targetdir:/coverage" "-reporttypes:Html;MarkdownSummary;Cobertura"
+
+FROM scratch AS coverage
+COPY --from=report /coverage/ /
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
