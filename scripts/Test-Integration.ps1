@@ -35,18 +35,25 @@ Check ($state.role -eq "Administrador") "Falha na autenticacao"
 $session.Headers["X-CSRF-TOKEN"] = $state.token
 
 $plate = "DEMO-" + [guid]::NewGuid().ToString("N").Substring(0,8)
-$id = (Post trucks @{plate=$plate;model="Volvo";driverName="Ana";status="Available";isInYard=$false}).id
+$driver = Post drivers @{name="Ana";licenseExpiresOn=[DateTime]::UtcNow.AddYears(1).ToString("yyyy-MM-dd")}
+$id = (Post trucks @{plate=$plate;model="Volvo";driverId=$driver.id;status="Available";isInYard=$false}).id
 
 Post movements/entry @{truckId=$id} | Out-Null
 Check ($id -in (Invoke-RestMethod -WebSession $session "$Base/api/trucks/patio").id) "Entrada ausente"
 try { Post movements/entry @{truckId=$id}; throw "Entrada duplicada aceita" }
 catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
+$work = Post "trucks/$id/maintenance" @{kind="Preventiva";description="Troca de filtros";odometerKm=10000}
+try { Post movements/exit @{truckId=$id}; throw "Saida aceita durante manutencao" }
+catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
+$done = Post "trucks/$id/maintenance/$($work.id)/finish" @{odometerKm=10000;nextServiceKm=20000}
+Check ($done.finishedAt -and $done.nextServiceKm -eq 20000) "Manutencao nao concluida"
 $forecast = [DateTime]::UtcNow.AddHours(2).ToString("o")
 $trip = Post "trucks/$id/trips" @{origin="CD";destination="Loja";expectedReturnAt=$forecast}
 Check ($null -ne $trip.expectedReturnAt) "Previsao de retorno ausente"
 Invoke-RestMethod -WebSession $session "$Base/api/trucks/$id" -Method Put -ContentType application/json `
     -Body (@{status="Loading"} | ConvertTo-Json) | Out-Null
 $loaded = Invoke-RestMethod -WebSession $session "$Base/api/trucks/overview" | ForEach-Object { $_ } | Where-Object id -eq $id
+Check ($loaded.driverId -eq $driver.id -and $loaded.licenseState -eq "Valid" -and $loaded.serviceState -eq "Current") "Frota incorreta"
 Check ($loaded.yardSince -and $loaded.loadingSince) "Contadores de permanencia e carga ausentes"
 try { Post "trucks/$id/trips" @{origin="CD";destination="Filial"}; throw "Viagem duplicada aceita" }
 catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
@@ -68,6 +75,7 @@ try {
 
     Post movements/entry @{truckId=$id} | Out-Null
     $closed = (Invoke-RestMethod -WebSession $session "$Base/api/trucks/$id/trips")[0]
+    Check ($closed.driverAtDeparture -eq "Ana") "Motorista da viagem ausente"
     Check ($closed.id -eq $trip.id -and $closed.departedAt -and $closed.completedAt) "Viagem nao concluida"
     $from = [DateTime]::UtcNow.AddDays(-1).ToString("o")
     $until = [DateTime]::UtcNow.AddDays(1).ToString("o")

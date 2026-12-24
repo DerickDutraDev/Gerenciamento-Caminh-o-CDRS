@@ -24,7 +24,7 @@ public class YardPersistenceTests : IDisposable
     [Fact]
     public async Task OnlyTheOpenTripReceivesCargoAndMovementTimestamps()
     {
-        var truck = new Truck { Plate = "ABC-1234", IsInYard = true };
+        var truck = new Truck { Plate = "ABC-1234", Driver = new Driver { Name = "Ana", LicenseExpiresOn = Driver.Today }, IsInYard = true };
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
         var trips = new TripsController(db);
@@ -91,7 +91,7 @@ public class YardPersistenceTests : IDisposable
     [Fact]
     public async Task FailedMovementInsertRollsBackTruckAndTripChanges()
     {
-        var truck = new Truck { Plate = "ABC-1234", IsInYard = true, Status = TruckStatus.InYard };
+        var truck = new Truck { Plate = "ABC-1234", Driver = new Driver { Name = "Ana", LicenseExpiresOn = Driver.Today }, IsInYard = true, Status = TruckStatus.InYard };
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
         db.Trips.Add(new Trip { TruckId = truck.Id, Origin = "CD", Destination = "Loja" });

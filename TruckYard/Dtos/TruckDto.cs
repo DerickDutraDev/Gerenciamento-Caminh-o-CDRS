@@ -7,6 +7,7 @@ public class TruckDto
     public int Id { get; set; }
     public string Plate { get; set; } = "";
     public string Model { get; set; } = "";
+    public int? DriverId { get; set; }
     public string DriverName { get; set; } = "";
     public string Status { get; set; } = "";
     public DateTime? LastUpdate { get; set; }
@@ -20,6 +21,7 @@ public class TruckDto
         Id = truck.Id,
         Plate = truck.Plate,
         Model = truck.Model,
+        DriverId = truck.DriverId,
         DriverName = truck.DriverName,
         Status = truck.Status.ToString(),
         IsInYard = truck.IsInYard,

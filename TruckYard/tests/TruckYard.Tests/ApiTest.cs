@@ -24,6 +24,14 @@ public abstract class ApiTest : IAsyncLifetime
         client = NewClient();
     }
 
+    protected async Task<int> AddDriver(DateOnly? expires = null)
+    {
+        var data = new { name = "Ana", licenseExpiresOn = expires ?? DateOnly.FromDateTime(DateTime.UtcNow).AddYears(1) };
+        using var response = await client.PostAsJsonAsync("/api/drivers", data);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
     protected HttpClient NewClient() =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
