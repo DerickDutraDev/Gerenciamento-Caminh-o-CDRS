@@ -87,6 +87,16 @@ try {
     Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/${id}?expectedTripId=$($trip.id)" -Method Post `
         -Form @{file=Get-Item -LiteralPath $file} -SkipHttpErrorCheck -StatusCodeVariable status | Out-Null
     Check ($status -eq 409) "Envio com viagem desatualizada deveria ser recusado"
+
+    $reason = "Entrega suspensa pelo cliente"
+    Post "trucks/$id/trips/$($next.id)/cancel" @{reason=$reason} | Out-Null
+    $audit = Invoke-RestMethod -WebSession $session "$Base/api/admin/audit?plate=$plate&actor=integration"
+    $cancel = $audit.items | Where-Object reason -eq $reason
+    Check ($cancel.tripId -eq $next.id -and $cancel.actor -eq "integration") "Cancelamento sem autoria"
+    Check ($null -ne $cancel.changes.CancelledAt.after) "Horario do cancelamento ausente"
+    Check ($note.fileName -in $audit.items.changes.FileName.after) "Documento sem auditoria"
+    $replacement = Post "trucks/$id/trips" @{origin="CD";destination="Loja"}
+    Check ($replacement.id -ne $next.id) "Viagem cancelada manteve o veiculo ocupado"
 } finally {
     Remove-Item -LiteralPath $file
 }

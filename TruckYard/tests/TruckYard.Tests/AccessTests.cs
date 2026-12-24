@@ -27,7 +27,7 @@ public class AccessTests : ApiTest
     public async Task AnonymousRequestsCannotReadDataOrRepeatSetup()
     {
         using var guest = NewClient();
-        foreach (var url in new[] { "/api/dashboard", "/api/dashboard/report", "/api/trucks", "/api/nfe/download/1", "/swagger/index.html" })
+        foreach (var url in new[] { "/api/dashboard", "/api/dashboard/report", "/api/admin/audit", "/api/trucks", "/api/nfe/download/1", "/swagger/index.html" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(url)).StatusCode);
 
         var session = await Session(guest);
@@ -47,6 +47,8 @@ public class AccessTests : ApiTest
 
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/dashboard")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/admin/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/admin/audit")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await http.GetAsync("/auditoria.html")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.DeleteAsync("/api/trucks/1")).StatusCode);
         var truck = new { plate = "ABC1234", status = "Available" };
         Assert.Equal(expected, (await http.PostAsJsonAsync("/api/trucks", truck)).StatusCode);
@@ -107,6 +109,8 @@ public class AccessTests : ApiTest
         var forecast = await http.PutAsJsonAsync("/api/trucks/1/trips/1/forecast",
             new { expectedReturnAt = DateTime.UtcNow.AddHours(2) });
         Assert.Equal(HttpStatusCode.Forbidden, forecast.StatusCode);
+        var cancel = await http.PostAsJsonAsync("/api/trucks/1/trips/1/cancel", new { reason = "Teste" });
+        Assert.Equal(HttpStatusCode.Forbidden, cancel.StatusCode);
         foreach (var url in new[]
         {
             "/api/trucks/1/trips", "/api/cargo", "/api/movements/entry",

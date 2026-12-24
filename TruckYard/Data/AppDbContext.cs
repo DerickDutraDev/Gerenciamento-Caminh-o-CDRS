@@ -7,7 +7,14 @@ namespace TruckYard.Data;
 
 public class AppDbContext : IdentityUserContext<YardUser>
 {
-    public AppDbContext (DbContextOptions<AppDbContext> options) : base(options) { }
+    private readonly IHttpContextAccessor? http;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, IHttpContextAccessor? http = null) : base(options)
+    {
+        this.http = http;
+    }
+
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     public DbSet<YardSettings> Settings => Set<YardSettings>();
     public DbSet<YardInterval> Intervals => Set<YardInterval>();
@@ -22,7 +29,7 @@ public class AppDbContext : IdentityUserContext<YardUser>
         .SingleOrDefaultAsync(t => t.Id == id);
 
     public IQueryable<Trip> OpenTripsFor(int truckId) =>
-        Trips.Where(trip => trip.TruckId == truckId && trip.CompletedAt == null);
+        Trips.Where(trip => trip.TruckId == truckId && trip.CompletedAt == null && trip.CancelledAt == null);
 
     public Task<int?> OpenTripIdAsync(int truckId) =>
         OpenTripsFor(truckId).Select(trip => (int?)trip.Id).SingleOrDefaultAsync();
@@ -42,6 +49,22 @@ public class AppDbContext : IdentityUserContext<YardUser>
         trip.EstimateReturn(previous.Select(t => t.CompletedAt!.Value - t.DepartedAt!.Value));
     }
 
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var actor = http?.HttpContext?.User;
+        if (actor == null) return await base.SaveChangesAsync(cancellationToken);
+        var events = AuditTrail.Capture(ChangeTracker, actor);
+        if (events.Count == 0) return await base.SaveChangesAsync(cancellationToken);
+
+        await using var transaction = Database.CurrentTransaction == null
+            ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        var count = await base.SaveChangesAsync(cancellationToken);
+        AuditEvents.AddRange(events.Select(create => create()));
+        await base.SaveChangesAsync(cancellationToken);
+        if (transaction != null) await transaction.CommitAsync(cancellationToken);
+        return count;
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -52,7 +75,10 @@ public class AppDbContext : IdentityUserContext<YardUser>
         modelBuilder.Entity<Trip>().HasOne<Truck>().WithMany().HasForeignKey(t => t.TruckId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Trip>().HasIndex(t => t.TruckId).IsUnique()
-            .HasFilter("CompletedAt IS NULL");
+            .HasFilter("CompletedAt IS NULL AND CancelledAt IS NULL");
+        modelBuilder.Entity<AuditEvent>().HasIndex(e => e.OccurredAt);
+        modelBuilder.Entity<AuditEvent>().HasIndex(e => e.TruckId);
+        modelBuilder.Entity<AuditEvent>().HasIndex(e => e.TripId);
         modelBuilder.Entity<Truck>()
             .HasIndex(t => t.Plate)
             .IsUnique();

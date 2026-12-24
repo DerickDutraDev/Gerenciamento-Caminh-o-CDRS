@@ -88,7 +88,7 @@ public class Truck
 
         if (openTrip != null)
         {
-            if (openTrip.TruckId != Id || openTrip.CompletedAt.HasValue)
+            if (openTrip.TruckId != Id || openTrip.CompletedAt.HasValue || openTrip.CancelledAt.HasValue)
                 throw new ArgumentException("A viagem deve estar aberta para este caminhão.", nameof(openTrip));
 
             openTrip.ApplyMovement(type, timestamp);
