@@ -11,6 +11,11 @@ public class Truck
 
     public string Model { get; set; } = "";
 
+    public int? DriverId { get; set; }
+    public Driver? Driver { get; set; }
+    public int? OdometerKm { get; set; }
+    public int? NextServiceKm { get; set; }
+
     public string DriverName { get; set; } = "";
 
     public TruckStatus Status { get; set; } = TruckStatus.Available;
@@ -77,8 +82,8 @@ public class Truck
 
     public bool CanRegister(MovementType type) => type switch
     {
-        MovementType.Entry => !IsInYard,
-        MovementType.Exit => IsInYard,
+        MovementType.Entry => !IsInYard && Status != TruckStatus.Maintenance,
+        MovementType.Exit => IsInYard && AvailabilityConflict() == null,
         _ => false
     };
 
@@ -91,6 +96,7 @@ public class Truck
             if (openTrip.TruckId != Id || openTrip.CompletedAt.HasValue || openTrip.CancelledAt.HasValue)
                 throw new ArgumentException("A viagem deve estar aberta para este caminhão.", nameof(openTrip));
 
+            if (type == MovementType.Exit) openTrip.DriverAtDeparture = Driver?.Name;
             openTrip.ApplyMovement(type, timestamp);
         }
 
@@ -101,9 +107,36 @@ public class Truck
         return new Movement { TruckId = Id, Type = type, Timestamp = timestamp, Notes = notes };
     }
 
+    public string? StatusConflict(TruckStatus next, bool inside)
+    {
+        if ((Status == TruckStatus.Maintenance || next == TruckStatus.Maintenance)
+            && (Status != next || IsInYard != inside))
+            return "Use a abertura ou conclusão de manutenção para alterar a disponibilidade.";
+        if (Status == TruckStatus.InTransit && next != TruckStatus.InTransit && !inside)
+            return "Registre o retorno antes de alterar a situação.";
+        return null;
+    }
+
+    public string? AvailabilityConflict()
+    {
+        if (Status == TruckStatus.Maintenance) return "Conclua a manutenção antes de viajar.";
+        if (OdometerKm >= NextServiceKm) return "A manutenção preventiva está vencida.";
+        return null;
+    }
+
+    public string? DepartureConflict(DateOnly today)
+    {
+        if (AvailabilityConflict() is string error) return error;
+        if (Driver == null) return "Vincule um motorista antes da saída.";
+        if (Driver.LicenseExpiresOn == null) return "Informe a validade da CNH antes da saída.";
+        if (Driver.LicenseExpiresOn < today) return "CNH vencida. Atualize a validade ou troque o motorista.";
+        return null;
+    }
+
     public string? TripPlanningConflict(bool hasOpenTrip)
     {
-        if (!IsInYard || Status == TruckStatus.Maintenance)
+        if (AvailabilityConflict() is string error) return error;
+        if (!IsInYard)
             return "O caminhão precisa estar no pátio e disponível.";
 
         return hasOpenTrip ? "Conclua a viagem aberta antes de planejar outra." : null;

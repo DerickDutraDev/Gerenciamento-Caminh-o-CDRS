@@ -62,3 +62,14 @@ function timing(truck) {
     if (truck.trip?.departedAt) labels.push('Em viagem · ' + elapsed(truck.trip.departedAt));
     return labels.join('  /  ');
 }
+
+function fleetWarnings(truck) {
+    const warnings = [];
+    if (!truck.driverId) warnings.push('Sem motorista');
+    else if (truck.licenseState === 'Missing') warnings.push('CNH sem validade informada');
+    else if (truck.licenseState === 'Expired') warnings.push('CNH vencida');
+    else if (truck.licenseState === 'Expiring') warnings.push('CNH a vencer');
+    if (truck.serviceState === 'Due') warnings.push('Preventiva vencida');
+    if (truck.serviceState === 'Soon') warnings.push('Revisão em ' + (truck.nextServiceKm - truck.odometerKm) + ' km');
+    return warnings;
+}

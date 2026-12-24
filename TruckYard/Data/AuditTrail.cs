@@ -29,7 +29,8 @@ internal static class AuditTrail
             {
                 case Truck truck:
                     var truckFields = Changes(entry, nameof(Truck.Plate), nameof(Truck.Model),
-                        nameof(Truck.DriverName), nameof(Truck.Status), nameof(Truck.IsInYard));
+                        nameof(Truck.DriverName), nameof(Truck.DriverId), nameof(Truck.Status), nameof(Truck.IsInYard),
+                        nameof(Truck.OdometerKm), nameof(Truck.NextServiceKm));
                     if (truckFields.Count == 0) continue;
                     record.Action = entry.State switch
                     {
@@ -43,12 +44,28 @@ internal static class AuditTrail
                     record.Changes = JsonSerializer.Serialize(truckFields);
                     break;
 
+                case Driver driver:
+                    record.Action = entry.State == EntityState.Added ? "Motorista cadastrado" : "Motorista alterado";
+                    record.TruckId = driver.Truck?.Id;
+                    record.Account = driver.Name;
+                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Driver.Name), nameof(Driver.LicenseExpiresOn)));
+                    break;
+
+                case MaintenanceRecord service:
+                    record.TruckId = service.TruckId;
+                    record.Action = service.FinishedAt == null ? "Manutenção iniciada" : "Manutenção concluída";
+                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(MaintenanceRecord.Kind),
+                        nameof(MaintenanceRecord.Description), nameof(MaintenanceRecord.StartKm),
+                        nameof(MaintenanceRecord.EndKm), nameof(MaintenanceRecord.StartedAt),
+                        nameof(MaintenanceRecord.FinishedAt), nameof(MaintenanceRecord.NextServiceKm)));
+                    break;
+
                 case Trip trip:
                     record.TruckId = trip.TruckId;
                     record.Reason = trip.Reason;
                     var fields = Changes(entry, nameof(Trip.Origin), nameof(Trip.Destination), nameof(Trip.DepartedAt),
                         nameof(Trip.CompletedAt), nameof(Trip.CancelledAt), nameof(Trip.ExpectedReturnAt),
-                        nameof(Trip.EstimatedFromHistory));
+                        nameof(Trip.EstimatedFromHistory), nameof(Trip.DriverAtDeparture));
                     if (fields.Count == 0) continue;
                     record.Action = entry.State == EntityState.Added ? "Viagem planejada"
                         : fields.ContainsKey(nameof(Trip.CancelledAt)) ? "Viagem cancelada"

@@ -106,6 +106,10 @@ public class AccessTests : ApiTest
         await Login(http, "gestor");
         var report = await http.GetAsync("/api/dashboard/report?from=2026-01-01&until=2026-01-02");
         Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/drivers")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/drivers", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/trucks/1/mileage", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/trucks/1/maintenance", new { })).StatusCode);
         var forecast = await http.PutAsJsonAsync("/api/trucks/1/trips/1/forecast",
             new { expectedReturnAt = DateTime.UtcNow.AddHours(2) });
         Assert.Equal(HttpStatusCode.Forbidden, forecast.StatusCode);

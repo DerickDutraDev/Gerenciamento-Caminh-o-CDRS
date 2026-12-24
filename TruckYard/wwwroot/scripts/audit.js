@@ -9,7 +9,10 @@ const names = {
     IsInYard: 'No pátio', Origin: 'Origem', Destination: 'Destino', DepartedAt: 'Partida',
     CompletedAt: 'Retorno', CancelledAt: 'Cancelamento', ExpectedReturnAt: 'Previsão de retorno',
     EstimatedFromHistory: 'Estimativa pela rota', Timestamp: 'Movimentação', Notes: 'Observações',
-    FileName: 'Arquivo', Description: 'Descrição', WeightKg: 'Peso (kg)', Name: 'Unidade',
+    FileName: 'Arquivo', Description: 'Descrição', WeightKg: 'Peso (kg)', Name: 'Nome',
+    DriverId: 'Cadastro do motorista', LicenseExpiresOn: 'Validade da CNH', DriverAtDeparture: 'Motorista na saída',
+    OdometerKm: 'Hodômetro (km)', NextServiceKm: 'Próxima revisão (km)', StartKm: 'Km inicial', EndKm: 'Km final',
+    Kind: 'Tipo de serviço', StartedAt: 'Início', FinishedAt: 'Conclusão',
     Role: 'Perfil', Active: 'Ativo'
 };
 let next;
@@ -22,6 +25,7 @@ function dateTime(value) {
 
 function format(field, value) {
     if (value == null || value === '') return '—';
+    if (field === 'LicenseExpiresOn') return value.split('-').reverse().join('/');
     if (field === 'Status') return statusLabels[value] || value;
     if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
     if (field.endsWith('At') || field === 'Timestamp') return dateTime(value);

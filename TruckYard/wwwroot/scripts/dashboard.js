@@ -33,6 +33,20 @@ function renderOverview() {
         return item;
     }));
 
+    const warnings = $id('fleet-alerts');
+    warnings.replaceChildren();
+    for (const truck of fleet) {
+        const messages = fleetWarnings(truck);
+        if (!messages.length) continue;
+        const link = document.createElement('a');
+        link.href = truck.serviceState === 'Due' || truck.serviceState === 'Soon'
+            ? '/manutencao.html?id=' + truck.id
+            : '/motoristas.html' + (truck.driverId ? '?id=' + truck.driverId : '');
+        link.textContent = truck.plate + ' · ' + messages.join(' · ');
+        warnings.append(link);
+    }
+    $id('notices').hidden = !warnings.childElementCount;
+
     const distribution = $id('distribution');
     distribution.replaceChildren();
     for (const [status, label] of Object.entries(statusLabels)) {
@@ -100,6 +114,7 @@ function renderDocuments(allCargos, trips, files) {
     const selected = Number($id('trip').value) || null;
     const trip = trips.find(item => item.id === selected);
     const dates = [];
+    if (trip?.driverAtDeparture) dates.push('Motorista na saída · ' + trip.driverAtDeparture);
     if (trip?.departedAt) dates.push('Saída em ' + localTime(trip.departedAt));
     if (trip?.expectedReturnAt) dates.push(forecastLabel(trip));
     if (trip?.cancelledAt) dates.push('Cancelamento em ' + localTime(trip.cancelledAt));

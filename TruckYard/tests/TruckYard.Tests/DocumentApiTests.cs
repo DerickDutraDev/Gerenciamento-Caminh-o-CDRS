@@ -13,6 +13,7 @@ public class DocumentApiTests : ApiTest
         var truck = new TruckCreateDto
         {
             Plate = "ABC-1234",
+            DriverId = await AddDriver(),
             Status = "InYard",
             IsInYard = true
         };

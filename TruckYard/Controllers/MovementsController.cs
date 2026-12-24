@@ -42,12 +42,18 @@ public class MovementsController(AppDbContext db) : ControllerBase
         var truck = await db.TruckForOperationAsync(dto.TruckId);
         if (truck == null) return NotFound("Caminhão não encontrado.");
 
+        if (dto.ExpectedDriverId.HasValue && dto.ExpectedDriverId != (truck.DriverId ?? 0))
+            return Conflict("O motorista mudou. Confira o caminhão novamente.");
         if (dto.ExpectedStatus != null && dto.ExpectedStatus != truck.Status.ToString())
             return Conflict("A situação mudou. Confira o caminhão novamente.");
 
         var trip = await db.OpenTripsFor(dto.TruckId).SingleOrDefaultAsync();
         if (dto.ExpectedTripId.HasValue && dto.ExpectedTripId != (trip?.Id ?? 0))
             return Conflict("A viagem mudou. Confira o destino antes de confirmar.");
+
+        if (truck.Status == TruckStatus.Maintenance) return Conflict("Conclua a manutenção antes de movimentar o caminhão.");
+        if (type == MovementType.Exit && truck.DepartureConflict(Driver.Today) is string blocked)
+            return Conflict(blocked);
 
         var now = DateTime.UtcNow;
         if (type == MovementType.Entry && trip?.ExplainDelay(now, dto.DelayReason) is string error)

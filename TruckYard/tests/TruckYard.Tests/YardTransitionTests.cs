@@ -16,7 +16,7 @@ public class YardTransitionTests : ApiTest
     [Fact]
     public async Task ChangingLoadingToTransitRegistersOneDepartureEvenWithAnOutdatedPresenceFlag()
     {
-        var create = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "Loading" });
+        var create = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", driverId = await AddDriver(), status = "Loading" });
         create.EnsureSuccessStatusCode();
         var id = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
         var url = $"/api/trucks/{id}";
@@ -56,7 +56,7 @@ public class YardTransitionTests : ApiTest
     [Fact]
     public async Task MovementLimitReturnsTheLatestEventWithoutChangingTheFullHistory()
     {
-        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "Available" });
+        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", driverId = await AddDriver(), status = "Available" });
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
         (await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id })).EnsureSuccessStatusCode();
         (await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id })).EnsureSuccessStatusCode();
@@ -75,12 +75,11 @@ public class YardTransitionTests : ApiTest
         await db.Database.OpenConnectionAsync();
         await db.GetService<IMigrator>().MigrateAsync("20261223233604_AddAccounts");
         var timestamp = new DateTime(2026, 6, 21, 10, 0, 0, DateTimeKind.Utc);
-        var truck = new Truck { Plate = "ABC1234", IsInYard = true, Status = TruckStatus.InTransit, LastUpdate = timestamp };
-        db.Trucks.Add(truck);
-        await db.SaveChangesAsync();
-        await db.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO Trips (TruckId, Origin, Destination) VALUES ({truck.Id}, 'CD', 'Loja')");
-        db.ChangeTracker.Clear();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO Trucks (Id, Plate, Model, DriverName, IsInYard, Status, LastUpdate)
+            VALUES (1, 'ABC1234', '', 'Ana', 1, 4, {timestamp});
+            INSERT INTO Trips (TruckId, Origin, Destination) VALUES (1, 'CD', 'Loja');
+            """);
 
         await db.Database.MigrateAsync();
 

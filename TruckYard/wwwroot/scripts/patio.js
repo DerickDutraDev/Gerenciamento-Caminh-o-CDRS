@@ -32,7 +32,13 @@ function row(truck) {
         <div class="row-actions"></div>`;
     element.querySelector('.plate').textContent = truck.plate;
     element.querySelector('small').textContent = truck.model;
-    element.querySelector('.driver').textContent = truck.driverName;
+    const driver = element.querySelector('.driver');
+    driver.textContent = truck.driverName;
+    for (const warning of fleetWarnings(truck)) {
+        const note = document.createElement('small');
+        note.textContent = warning;
+        driver.append(note);
+    }
     element.querySelector('.state').append(statusBadge(truck.status));
     const time = document.createElement('small');
     time.textContent = timing(truck);
@@ -52,12 +58,12 @@ function row(truck) {
     }
     element.querySelector('.vehicle-name').onclick = () => details(truck);
     const actions = element.querySelector('.row-actions');
-    if (truck.status === 'Maintenance') {
-        actions.append(button('Liberar', () => release(truck)));
+    if (truck.status === 'Maintenance' || (truck.isInYard && truck.serviceState === 'Due')) {
+        actions.append(button('Manutenção', () => service(truck)));
     } else if (!truck.isInYard) {
         actions.append(button(truck.status === 'InTransit' ? 'Retorno' : 'Entrada', () => movement(truck)));
     } else if (truck.trip) {
-        actions.append(button('Iniciar viagem', () => movement(truck), 'depart'));
+        actions.append(departureButton(truck, 'Iniciar viagem'));
     } else {
         actions.append(button('Planejar viagem', () => plan(truck)));
     }
@@ -183,15 +189,26 @@ function form(title, fields, label, action, message) {
     return element;
 }
 
-function edit(truck) {
+async function edit(truck) {
+    let drivers;
+    try {
+        drivers = await readJson('/api/drivers');
+    } catch (error) {
+        showToast(error.message, 'error');
+        return;
+    }
     const editor = form(truck ? 'Editar caminhão' : 'Novo caminhão', `
         <label>Placa<input name="plate" required maxlength="20" pattern=".*\\S.*"></label>
         <label>Modelo<input name="model" required maxlength="100" pattern=".*\\S.*"></label>
-        <label>Motorista<input name="driverName" required maxlength="100" pattern=".*\\S.*"></label>
+        <label>Motorista<select name="driverId"></select></label>
+        <small>Cadastre ou renove a CNH em <a href="/motoristas.html">Motoristas</a>.</small>
         ${truck ? '' : '<label>Situação inicial<select name="status"></select></label>'}`,
         truck ? 'Salvar alterações' : 'Cadastrar caminhão', data => {
             data.plate = data.plate.trim().toUpperCase();
-            data.driverName = data.driverName.trim();
+            if (data.driverId !== undefined) {
+                data.driverId = Number(data.driverId);
+                if (truck) data.expectedDriverId = truck.driverId ?? 0;
+            }
             data.model = data.model.trim();
             if (truck) return sendJson('/api/trucks/' + truck.id, 'PUT', data);
             return sendJson('/api/trucks', 'POST', data).then(() => {
@@ -200,10 +217,19 @@ function edit(truck) {
                 filter.value = '';
             });
         }, truck ? 'Cadastro atualizado' : 'Caminhão cadastrado');
+    const picker = editor.elements.driverId;
+    picker.add(new Option('Sem motorista', '0'));
+    for (const driver of drivers) {
+        if (driver.truckId && driver.truckId !== truck?.id) continue;
+        picker.add(new Option(driver.name + ' · #' + driver.id, driver.id));
+    }
     if (truck) {
-        for (const field of ['plate', 'model', 'driverName']) editor.elements[field].value = truck[field];
+        picker.value = String(truck.driverId ?? 0);
+        picker.disabled = truck.status === 'InTransit';
+        for (const field of ['plate', 'model']) editor.elements[field].value = truck[field];
     } else {
         for (const [value, label] of Object.entries(statusLabels)) {
+            if (value === 'Maintenance' || value === 'InTransit') continue;
             editor.elements.status.add(new Option(value === 'Available' ? 'Fora do pátio' : label, value));
         }
     }
@@ -278,7 +304,10 @@ function cargo(truck) {
 }
 
 function record(truck, delayReason) {
-    const payload = { truckId: truck.id, delayReason, expectedTripId: truck.trip?.id ?? 0, expectedStatus: truck.status };
+    const payload = {
+        truckId: truck.id, delayReason, expectedTripId: truck.trip?.id ?? 0,
+        expectedStatus: truck.status, expectedDriverId: truck.driverId ?? 0
+    };
     return sendJson('/api/movements/' + (truck.isInYard ? 'exit' : 'entry'), 'POST', payload);
 }
 
@@ -314,11 +343,16 @@ function entry() {
     }
 }
 
-function release(truck) {
-    form('Concluir manutenção · ' + truck.plate, '', 'Liberar caminhão', () =>
-        sendJson('/api/trucks/' + truck.id, 'PUT', {
-            status: truck.isInYard ? 'InYard' : 'Available', expectedStatus: truck.status
-        }), 'Caminhão liberado.');
+function service(truck) {
+    location.href = '/manutencao.html?id=' + truck.id;
+}
+
+function departureButton(truck, label) {
+    if (!truck.driverId) return button('Vincular motorista', () => edit(truck));
+    if (['Expired', 'Missing'].includes(truck.licenseState)) {
+        return button('Atualizar CNH', () => location.href = '/motoristas.html?id=' + truck.driverId);
+    }
+    return button(label, () => movement(truck), 'depart');
 }
 
 function details(truck) {
@@ -326,7 +360,7 @@ function details(truck) {
     const info = document.createElement('div');
     info.className = 'details';
     info.innerHTML = '<div class="buttons"><strong></strong></div><p></p><div class="buttons operations"></div><div class="buttons manage"></div>';
-    info.querySelector('strong').textContent = truck.driverName;
+    info.querySelector('strong').textContent = truck.driverName || 'Sem motorista';
     info.firstChild.append(statusBadge(truck.status));
     info.querySelector('p').textContent = truck.trip ? truck.trip.origin + ' → ' + truck.trip.destination : 'Sem viagem aberta';
     const actions = info.querySelector('.operations');
@@ -341,18 +375,20 @@ function details(truck) {
         actions.append(button(label, () => submit(() => sendJson('/api/trucks/' + truck.id, 'PUT',
             { status: next, expectedStatus: truck.status }), 'Situação atualizada')));
     }
-    if (truck.status === 'Maintenance') {
-        actions.append(button('Concluir manutenção', () => release(truck)));
-    } else {
+    actions.append(button('Manutenção', () => service(truck)));
+    if (truck.status !== 'Maintenance') {
         if (truck.isInYard) {
-            if (!truck.trip) actions.append(button('Planejar viagem', () => plan(truck)));
+            if (!truck.trip && truck.serviceState !== 'Due') actions.append(button('Planejar viagem', () => plan(truck)));
             if (truck.status !== 'Loading') status('Carregar', 'Loading');
             if (truck.status !== 'Unloading') status('Descarregar', 'Unloading');
             if (['Loading', 'Unloading'].includes(truck.status)) status('Finalizar operação', 'InYard');
             actions.append(button('Adicionar carga', () => cargo(truck)));
         }
-        if (!truck.trip && truck.status !== 'InTransit') status('Manutenção', 'Maintenance');
-        actions.append(button(truck.isInYard ? 'Registrar saída' : truck.status === 'InTransit' ? 'Registrar retorno' : 'Registrar entrada', () => movement(truck), ''));
+        if (truck.isInYard) {
+            if (truck.serviceState !== 'Due') actions.append(departureButton(truck, 'Registrar saída'));
+        } else {
+            actions.append(button(truck.status === 'InTransit' ? 'Registrar retorno' : 'Registrar entrada', () => movement(truck), ''));
+        }
     }
     const manage = info.querySelector('.manage');
     manage.append(button('Editar cadastro', () => edit(truck), 'plain'));

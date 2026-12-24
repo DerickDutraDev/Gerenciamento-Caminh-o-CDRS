@@ -63,3 +63,4 @@
     .state { max-width: 155px; }
     .destination { font-size: 13px; }
 }
+.driver small { display: block; color: #925400; font-size: 12px; font-weight: 700; }

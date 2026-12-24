@@ -90,12 +90,12 @@ public class OperationsTests
         await using var db = Database();
         await db.Database.OpenConnectionAsync();
         await db.GetService<IMigrator>().MigrateAsync("20261223235900_ReconcileYardPresence");
-        var truck = new Truck { Plate = "TEST", Status = TruckStatus.Loading, IsInYard = true };
-        truck.Movements.Add(new Movement { Type = MovementType.Entry, Timestamp = Start });
-        truck.Movements.Add(new Movement { Type = MovementType.Exit, Timestamp = Start.AddHours(1) });
-        truck.Movements.Add(new Movement { Type = MovementType.Entry, Timestamp = Start.AddHours(2) });
-        db.Add(truck);
-        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO Trucks (Id, Plate, Model, DriverName, IsInYard, Status)
+            VALUES (1, 'TEST', '', '', 1, 2);
+            INSERT INTO Movements (TruckId, Type, Timestamp) VALUES
+                (1, 0, {Start}), (1, 1, {Start.AddHours(1)}), (1, 0, {Start.AddHours(2)});
+            """);
         await db.Database.MigrateAsync();
         var intervals = await db.Intervals.OrderBy(i => i.StartedAt).ToListAsync();
         Assert.Equal(2, intervals.Count);
@@ -139,7 +139,7 @@ public class OperationsApiTests : ApiTest
     [Fact]
     public async Task OpenTripCanBeRescheduledUntilReturn()
     {
-        var res = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC", status = "Loading" });
+        var res = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC", status = "Loading", driverId = await AddDriver() });
         var id = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
         var path = $"/api/trucks/{id}/trips";
         var past = new { origin = "A", destination = "B", expectedReturnAt = DateTime.UtcNow.AddDays(-1) };

@@ -21,9 +21,9 @@ public class AuditTests : ApiTest
 
     private static string? Action(JsonElement item) => item.GetProperty("action").GetString();
 
-    private async Task<int> AddTruck()
+    private async Task<int> AddTruck(int? driverId = null)
     {
-        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "InYard" });
+        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "InYard", driverId });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
@@ -87,7 +87,7 @@ public class AuditTests : ApiTest
     [InlineData(true)]
     public async Task LateReturnAndRescheduleRequireReasons(bool reschedule)
     {
-        var id = await AddTruck();
+        var id = await AddTruck(await AddDriver());
         var path = $"/api/trucks/{id}/trips";
         var planned = await client.PostAsJsonAsync(path, new { origin = "A", destination = "B" });
         var tripId = (await planned.Content.ReadFromJsonAsync<Trip>())!.Id;

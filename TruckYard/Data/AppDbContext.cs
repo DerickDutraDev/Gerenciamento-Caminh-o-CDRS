@@ -19,12 +19,15 @@ public class AppDbContext : IdentityUserContext<YardUser>
     public DbSet<YardSettings> Settings => Set<YardSettings>();
     public DbSet<YardInterval> Intervals => Set<YardInterval>();
     public DbSet<Trip> Trips => Set<Trip>();
+    public DbSet<Driver> Drivers => Set<Driver>();
+    public DbSet<MaintenanceRecord> Maintenance => Set<MaintenanceRecord>();
     public DbSet<Truck> Trucks => Set<Truck>();
     public DbSet<Cargo> Cargos => Set<Cargo>();
     public DbSet<Movement> Movements => Set<Movement>();
     public DbSet<Nfe> Nfes => Set<Nfe>();
 
     public Task<Truck?> TruckForOperationAsync(int id) => Trucks
+        .Include(t => t.Driver)
         .Include(t => t.Intervals.Where(i => i.EndedAt == null))
         .SingleOrDefaultAsync(t => t.Id == id);
 
@@ -71,6 +74,12 @@ public class AppDbContext : IdentityUserContext<YardUser>
         modelBuilder.Entity<YardInterval>().HasIndex(i => new { i.TruckId, i.Kind })
             .IsUnique().HasFilter("EndedAt IS NULL");
         modelBuilder.Entity<YardInterval>().HasIndex(i => i.EndedAt);
+        modelBuilder.Entity<Truck>().HasOne(t => t.Driver).WithOne(d => d.Truck)
+            .HasForeignKey<Truck>(t => t.DriverId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<MaintenanceRecord>().HasOne<Truck>().WithMany()
+            .HasForeignKey(r => r.TruckId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<MaintenanceRecord>().HasIndex(r => r.TruckId).IsUnique()
+            .HasFilter("FinishedAt IS NULL");
         modelBuilder.Entity<YardSettings>().HasData(new YardSettings());
         modelBuilder.Entity<Trip>().HasOne<Truck>().WithMany().HasForeignKey(t => t.TruckId)
             .OnDelete(DeleteBehavior.Restrict);
