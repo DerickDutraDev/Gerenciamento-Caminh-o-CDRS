@@ -33,8 +33,13 @@ public class TrucksController(AppDbContext db) : ControllerBase
             {
                 t.Id, t.Plate, t.Model, t.DriverName, t.IsInYard, t.LastUpdate,
                 Status = t.Status.ToString(),
+                YardSince = t.Intervals.Where(i => i.Kind == ActivityKind.Yard && i.EndedAt == null)
+                    .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
+                LoadingSince = t.Intervals.Where(i => i.Kind == ActivityKind.Loading && i.EndedAt == null)
+                    .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
                 Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null)
-                    .Select(trip => new { trip.Id, trip.Origin, trip.Destination, trip.DepartedAt })
+                    .Select(trip => new { trip.Id, trip.Origin, trip.Destination, trip.DepartedAt,
+                        trip.ExpectedReturnAt, trip.EstimatedFromHistory })
                     .FirstOrDefault()
             }).ToListAsync();
         return Ok(fleet);
@@ -76,6 +81,7 @@ public class TrucksController(AppDbContext db) : ControllerBase
             LastUpdate = DateTime.UtcNow
         };
 
+        truck.StartTracking(truck.LastUpdate.Value);
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
 
@@ -87,7 +93,7 @@ public class TrucksController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> Update(int id, [FromBody] TruckUpdateDto dto)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var truck = await db.Trucks.FindAsync(id);
+        var truck = await db.TruckForOperationAsync(id);
         if (truck == null) return NotFound("Caminhão não encontrado.");
         if (dto.ExpectedStatus != null && dto.ExpectedStatus != truck.Status.ToString())
             return Conflict("A situação mudou. Atualize a lista antes de continuar.");
@@ -103,7 +109,7 @@ public class TrucksController(AppDbContext db) : ControllerBase
 
         var trip = await db.OpenTripsFor(id).SingleOrDefaultAsync();
         var movement = truck.ChangeStatus(status, dto.IsInYard, DateTime.UtcNow, trip);
-        if (movement != null) db.Movements.Add(movement);
+        if (movement != null) await db.RecordMovementAsync(movement, trip);
         truck.Plate = dto.Plate ?? truck.Plate;
         truck.Model = dto.Model ?? truck.Model;
         truck.DriverName = dto.DriverName ?? truck.DriverName;

@@ -9,6 +9,14 @@ namespace TruckYard.Controllers;
 [Route("api/[controller]")]
 public class DashboardController(AppDbContext db) : ControllerBase
 {
+    [HttpGet("report")]
+    public async Task<IActionResult> Report(DateTimeOffset? from, DateTimeOffset? until)
+    {
+        if (!from.HasValue || !until.HasValue || from >= until)
+            return BadRequest("Informe um período válido.");
+        return Ok(await OperationsReport.ReadAsync(db, from.Value.UtcDateTime, until.Value.UtcDateTime));
+    }
+
     [HttpGet]
     public async Task<IActionResult> Get()
     {

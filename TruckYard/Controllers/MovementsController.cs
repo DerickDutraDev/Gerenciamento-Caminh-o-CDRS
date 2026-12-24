@@ -39,7 +39,7 @@ public class MovementsController(AppDbContext db) : ControllerBase
     private async Task<IActionResult> Register(RegisterMovementDto dto, MovementType type)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var truck = await db.Trucks.FindAsync(dto.TruckId);
+        var truck = await db.TruckForOperationAsync(dto.TruckId);
         if (truck == null) return NotFound("Caminhão não encontrado.");
 
         if (dto.ExpectedStatus != null && dto.ExpectedStatus != truck.Status.ToString())
@@ -55,7 +55,7 @@ public class MovementsController(AppDbContext db) : ControllerBase
                 ? "O caminhão já está no pátio."
                 : "O caminhão já está fora do pátio.");
 
-        db.Movements.Add(movement);
+        await db.RecordMovementAsync(movement, trip);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return Ok(MovementDto.From(movement));

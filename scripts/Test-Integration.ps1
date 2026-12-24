@@ -41,7 +41,13 @@ Post movements/entry @{truckId=$id} | Out-Null
 Check ($id -in (Invoke-RestMethod -WebSession $session "$Base/api/trucks/patio").id) "Entrada ausente"
 try { Post movements/entry @{truckId=$id}; throw "Entrada duplicada aceita" }
 catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
-$trip = Post "trucks/$id/trips" @{origin="CD";destination="Loja"}
+$forecast = [DateTime]::UtcNow.AddHours(2).ToString("o")
+$trip = Post "trucks/$id/trips" @{origin="CD";destination="Loja";expectedReturnAt=$forecast}
+Check ($null -ne $trip.expectedReturnAt) "Previsao de retorno ausente"
+Invoke-RestMethod -WebSession $session "$Base/api/trucks/$id" -Method Put -ContentType application/json `
+    -Body (@{status="Loading"} | ConvertTo-Json) | Out-Null
+$loaded = Invoke-RestMethod -WebSession $session "$Base/api/trucks/overview" | ForEach-Object { $_ } | Where-Object id -eq $id
+Check ($loaded.yardSince -and $loaded.loadingSince) "Contadores de permanencia e carga ausentes"
 try { Post "trucks/$id/trips" @{origin="CD";destination="Filial"}; throw "Viagem duplicada aceita" }
 catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
 Post cargo @{truckId=$id;description="Caixas";weightKg=120} | Out-Null
@@ -63,6 +69,12 @@ try {
     Post movements/entry @{truckId=$id} | Out-Null
     $closed = (Invoke-RestMethod -WebSession $session "$Base/api/trucks/$id/trips")[0]
     Check ($closed.id -eq $trip.id -and $closed.departedAt -and $closed.completedAt) "Viagem nao concluida"
+    $from = [DateTime]::UtcNow.AddDays(-1).ToString("o")
+    $until = [DateTime]::UtcNow.AddDays(1).ToString("o")
+    $report = Invoke-RestMethod -WebSession $session "$Base/api/dashboard/report?from=$from&until=$until"
+    $row = $report.vehicles | Where-Object plate -eq $plate
+    Check ($row.stays -eq 1 -and $row.loads -eq 1 -and $row.entries -eq 2 -and $row.exits -eq 1) "Periodos incorretos"
+    Check ($row.returns -eq 1 -and $row.forecasts -eq 1 -and $row.lateReturns -eq 0) "Retornos incorretos"
     $next = Post "trucks/$id/trips" @{origin="CD";destination="Filial"}
     Check ($next.id -ne $closed.id) "Nova viagem ausente"
 

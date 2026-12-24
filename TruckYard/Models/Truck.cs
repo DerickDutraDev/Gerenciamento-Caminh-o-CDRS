@@ -23,6 +23,34 @@ public class Truck
     public ICollection<Movement> Movements { get; set; } = new List<Movement>();
     public ICollection<Nfe> NFes { get; set; } = new List<Nfe>();
 
+    public ICollection<YardInterval> Intervals { get; set; } = [];
+
+    public void StartTracking(DateTime now)
+    {
+        if (IsInYard) Start(ActivityKind.Yard, now);
+        if (Status == TruckStatus.Loading) Start(ActivityKind.Loading, now);
+    }
+
+    private void Start(ActivityKind kind, DateTime now) =>
+        Intervals.Add(new YardInterval { Kind = kind, StartedAt = now });
+
+    private void Finish(ActivityKind kind, DateTime now)
+    {
+        var active = Intervals.SingleOrDefault(i => i.Kind == kind && i.EndedAt == null);
+        if (active != null) active.EndedAt = now;
+    }
+
+    private void SetStatus(TruckStatus next, DateTime now)
+    {
+        if (Status != next)
+        {
+            if (Status == TruckStatus.Loading) Finish(ActivityKind.Loading, now);
+            if (next == TruckStatus.Loading) Start(ActivityKind.Loading, now);
+            Status = next;
+        }
+        LastUpdate = now;
+    }
+
     public static bool TryParseStatus(string value, out TruckStatus status) =>
         Enum.TryParse(value, ignoreCase: true, out status) && Enum.IsDefined(status) && !value.Contains(',');
 
@@ -43,8 +71,7 @@ public class Truck
             movement = RegisterMovement(type, now, "Alteração de situação", trip);
         }
 
-        Status = status;
-        LastUpdate = now;
+        SetStatus(status, now);
         return movement;
     }
 
@@ -68,8 +95,9 @@ public class Truck
         }
 
         IsInYard = type == MovementType.Entry;
-        Status = IsInYard ? TruckStatus.InYard : TruckStatus.InTransit;
-        LastUpdate = timestamp;
+        if (IsInYard) Start(ActivityKind.Yard, timestamp);
+        else Finish(ActivityKind.Yard, timestamp);
+        SetStatus(IsInYard ? TruckStatus.InYard : TruckStatus.InTransit, timestamp);
         return new Movement { TruckId = Id, Type = type, Timestamp = timestamp, Notes = notes };
     }
 
