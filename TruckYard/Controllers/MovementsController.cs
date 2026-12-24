@@ -12,13 +12,16 @@ namespace TruckYard.Controllers;
 public class MovementsController(AppDbContext db) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] int? limit = null)
     {
-        var list = await db.Movements
+        if (limit is <= 0) return BadRequest("Informe um limite positivo.");
+
+        var query = db.Movements
             .AsNoTracking()
             .Include(m => m.Truck)
             .OrderByDescending(m => m.Timestamp)
-            .ToListAsync();
+            .ThenByDescending(m => m.Id);
+        var list = await (limit.HasValue ? query.Take(limit.Value) : query).ToListAsync();
 
         return Ok(list.Select(MovementDto.From));
     }

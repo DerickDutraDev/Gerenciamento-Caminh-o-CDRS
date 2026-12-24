@@ -54,6 +54,20 @@ public class YardTransitionTests : ApiTest
     }
 
     [Fact]
+    public async Task MovementLimitReturnsTheLatestEventWithoutChangingTheFullHistory()
+    {
+        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "Available" });
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        (await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id })).EnsureSuccessStatusCode();
+
+        var recent = await client.GetFromJsonAsync<MovementDto[]>("/api/movements?limit=1");
+        Assert.Equal("Exit", Assert.Single(recent!).Type);
+        Assert.Equal(2, (await client.GetFromJsonAsync<MovementDto[]>("/api/movements"))!.Length);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/movements?limit=0")).StatusCode);
+    }
+
+    [Fact]
     public async Task MigrationReconcilesLegacyPresenceAndPlannedDeparture()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite("Data Source=:memory:").Options;
