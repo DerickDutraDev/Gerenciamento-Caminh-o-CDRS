@@ -37,21 +37,6 @@ public class AppDbContext : IdentityUserContext<YardUser>
     public Task<int?> OpenTripIdAsync(int truckId) =>
         OpenTripsFor(truckId).Select(trip => (int?)trip.Id).SingleOrDefaultAsync();
 
-    public async Task RecordMovementAsync(Movement movement, Trip? trip)
-    {
-        Movements.Add(movement);
-        if (movement.Type != MovementType.Exit || trip == null || trip.ExpectedReturnAt.HasValue) return;
-
-        var previous = await Trips
-            .Where(t => t.Origin == trip.Origin && t.Destination == trip.Destination &&
-                t.CompletedAt > t.DepartedAt && Movements.Any(m => m.TruckId == t.TruckId &&
-                    m.Type == MovementType.Exit && m.Timestamp == t.DepartedAt))
-            .OrderByDescending(t => t.CompletedAt).Take(10)
-            .Select(t => new { t.DepartedAt, t.CompletedAt })
-            .ToListAsync();
-        trip.EstimateReturn(previous.Select(t => t.CompletedAt!.Value - t.DepartedAt!.Value));
-    }
-
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var actor = http?.HttpContext?.User;
@@ -68,27 +53,27 @@ public class AppDbContext : IdentityUserContext<YardUser>
         return count;
     }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        base.OnModelCreating(modelBuilder);
-        modelBuilder.Entity<YardInterval>().HasIndex(i => new { i.TruckId, i.Kind })
+        base.OnModelCreating(builder);
+        builder.Entity<YardInterval>().HasIndex(i => new { i.TruckId, i.Kind })
             .IsUnique().HasFilter("EndedAt IS NULL");
-        modelBuilder.Entity<YardInterval>().HasIndex(i => i.EndedAt);
-        modelBuilder.Entity<Truck>().HasOne(t => t.Driver).WithOne(d => d.Truck)
+        builder.Entity<YardInterval>().HasIndex(i => i.EndedAt);
+        builder.Entity<Truck>().HasOne(t => t.Driver).WithOne(d => d.Truck)
             .HasForeignKey<Truck>(t => t.DriverId).OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<MaintenanceRecord>().HasOne<Truck>().WithMany()
+        builder.Entity<MaintenanceRecord>().HasOne<Truck>().WithMany()
             .HasForeignKey(r => r.TruckId).OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<MaintenanceRecord>().HasIndex(r => r.TruckId).IsUnique()
+        builder.Entity<MaintenanceRecord>().HasIndex(r => r.TruckId).IsUnique()
             .HasFilter("FinishedAt IS NULL");
-        modelBuilder.Entity<YardSettings>().HasData(new YardSettings());
-        modelBuilder.Entity<Trip>().HasOne<Truck>().WithMany().HasForeignKey(t => t.TruckId)
+        builder.Entity<YardSettings>().HasData(new YardSettings());
+        builder.Entity<Trip>().HasOne<Truck>().WithMany().HasForeignKey(t => t.TruckId)
             .OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<Trip>().HasIndex(t => t.TruckId).IsUnique()
+        builder.Entity<Trip>().HasIndex(t => t.TruckId).IsUnique()
             .HasFilter("CompletedAt IS NULL AND CancelledAt IS NULL");
-        modelBuilder.Entity<AuditEvent>().HasIndex(e => e.OccurredAt);
-        modelBuilder.Entity<AuditEvent>().HasIndex(e => e.TruckId);
-        modelBuilder.Entity<AuditEvent>().HasIndex(e => e.TripId);
-        modelBuilder.Entity<Truck>()
+        builder.Entity<AuditEvent>().HasIndex(e => e.OccurredAt);
+        builder.Entity<AuditEvent>().HasIndex(e => e.TruckId);
+        builder.Entity<AuditEvent>().HasIndex(e => e.TripId);
+        builder.Entity<Truck>()
             .HasIndex(t => t.Plate)
             .IsUnique();
     }

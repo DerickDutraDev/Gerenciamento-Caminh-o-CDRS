@@ -11,6 +11,9 @@ namespace TruckYard.Controllers;
 [Route("api/admin/audit")]
 public class AuditController(AppDbContext db) : ControllerBase
 {
+    private static string ContainsPattern(string text) =>
+        "%" + text.Trim().Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
+
     [HttpGet]
     public async Task<IActionResult> List(string? plate = null, string? actor = null, int? tripId = null,
         int? truckId = null, DateTimeOffset? from = null, DateTimeOffset? until = null, long? before = null)
@@ -19,16 +22,16 @@ public class AuditController(AppDbContext db) : ControllerBase
         var query = db.AuditEvents.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(plate))
         {
-            var term = plate.Trim().ToUpperInvariant();
+            var term = ContainsPattern(plate);
             var matches = db.AuditEvents.Where(e => e.TruckId != null &&
-                (e.Plate!.ToUpper().Contains(term) || e.PreviousPlate!.ToUpper().Contains(term)))
+                (EF.Functions.Like(e.Plate, term, "!") || EF.Functions.Like(e.PreviousPlate, term, "!")))
                 .Select(e => e.TruckId);
             query = query.Where(e => e.TruckId != null && matches.Contains(e.TruckId));
         }
         if (!string.IsNullOrWhiteSpace(actor))
         {
-            var username = actor.Trim().ToUpperInvariant();
-            query = query.Where(e => e.Actor.ToUpper().Contains(username));
+            var username = ContainsPattern(actor);
+            query = query.Where(e => EF.Functions.Like(e.Actor, username, "!"));
         }
         if (tripId != null) query = query.Where(e => e.TripId == tripId);
         if (truckId != null) query = query.Where(e => e.TruckId == truckId);

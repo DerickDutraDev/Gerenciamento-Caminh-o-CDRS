@@ -52,9 +52,7 @@ function accountRow(user) {
 }
 
 async function loadUsers() {
-    const response = await yardRequest('/api/admin/users');
-    if (!response.ok) throw new Error('Não foi possível listar as contas.');
-    const users = await response.json();
+    const users = await readJson('/api/admin/users');
     list.replaceChildren(...users.map(accountRow));
 }
 

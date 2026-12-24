@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using TruckYard.Data;
 using TruckYard.Models;
+using TruckYard.Dtos;
+using TruckYard.Services;
 
 namespace TruckYard.Tests;
 
@@ -61,7 +63,7 @@ public class OperationsTests
         await using var db = Database();
         await db.Database.OpenConnectionAsync();
         await db.Database.EnsureCreatedAsync();
-        var truck = new Truck { Plate = "ABC", IsInYard = true };
+        var truck = new Truck { Plate = "ABC", IsInYard = true, Driver = new Driver { Name = "Ana", LicenseExpiresOn = Driver.Today } };
         db.Add(truck);
         await db.SaveChangesAsync();
         var first = new Trip { TruckId = truck.Id, Origin = "A", Destination = "B",
@@ -75,13 +77,12 @@ public class OperationsTests
         db.Movements.AddRange(new Movement { TruckId = truck.Id, Type = MovementType.Exit, Timestamp = Start },
             new Movement { TruckId = truck.Id, Type = MovementType.Exit, Timestamp = Start.AddHours(5) });
         await db.SaveChangesAsync();
-        var exit = truck.RegisterMovement(MovementType.Exit, Start.AddDays(1), null, current);
-        await db.RecordMovementAsync(exit!, current);
-        await db.SaveChangesAsync();
+        var exit = await new TruckService(db).Register(new RegisterMovementDto { TruckId = truck.Id }, MovementType.Exit);
+        Assert.Null(exit.Failure);
         db.ChangeTracker.Clear();
         var trip = await db.OpenTripsFor(truck.Id).SingleAsync();
         Assert.True(trip.EstimatedFromHistory);
-        Assert.Equal(Start.AddDays(1).AddHours(3), trip.ExpectedReturnAt);
+        Assert.Equal(exit.Value!.Timestamp.AddHours(3), trip.ExpectedReturnAt);
     }
 
     [Fact]

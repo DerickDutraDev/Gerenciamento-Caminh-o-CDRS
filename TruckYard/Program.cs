@@ -2,15 +2,22 @@ using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TruckYard.Api;
 using TruckYard.Data;
 using TruckYard.Security;
+using TruckYard.Services;
 
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 Console.OutputEncoding = Encoding.UTF8;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllersWithViews(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()))
+builder.Services.AddControllersWithViews(options =>
+    {
+        options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute());
+        options.Filters.Add<ApiProblems>();
+    })
+    .ConfigureApiBehaviorOptions(options => options.SuppressMapClientErrors = true)
     .AddJsonOptions(opts =>
     {
         opts.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
@@ -24,6 +31,11 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "data", "keys")));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddYardSecurity();
+builder.Services.AddScoped<TruckService>();
+builder.Services.AddScoped<TripService>();
+builder.Services.AddScoped<MaintenanceService>();
+builder.Services.AddScoped<CargoService>();
+builder.Services.AddScoped<DriverService>();
 builder.Services.AddSingleton<FirstAccess>();
 
 var app = builder.Build();
@@ -37,6 +49,7 @@ using (var scope = app.Services.CreateScope())
 
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), ApiProblems.Configure);
 app.UseAuthentication();
 app.UseAuthorization();
 
