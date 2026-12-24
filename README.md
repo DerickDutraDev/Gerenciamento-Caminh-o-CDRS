@@ -32,8 +32,8 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 
 | Perfil | Permissões |
 | --- | --- |
-| Gestor | Consulta a frota, o histórico de viagens, as cargas e os documentos pelo painel. |
-| Operador | Também cadastra e edita caminhões, registra movimentações, planeja viagens e inclui cargas e notas. |
+| Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos e os relatórios. |
+| Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas e notas. |
 | Administrador | Também remove caminhões sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários e consulta a auditoria. |
 
 Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
@@ -42,13 +42,27 @@ A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token
 
 ## Demonstração
 
-1. Em **Novo caminhão**, cadastre a placa DEMO-01, modelo e motorista. Mantenha a situação inicial **Fora do pátio**.
+1. Em **Motoristas**, cadastre um motorista de demonstração com a validade da CNH no futuro. No **Pátio**, abra **Novo caminhão**, informe a placa DEMO-01 e o modelo e selecione o motorista. Mantenha a situação inicial **Fora do pátio**.
 2. Em **Frota**, clique em **Entrada** ao lado da placa e confirme. Em **Pátio**, clique na placa e escolha **Carregar**.
 3. Clique em **Planejar viagem** e informe Campinas como origem e Santos como destino. Abra a placa novamente para **Adicionar carga**. Em **Cargas e documentos**, anexe uma nota de exemplo.
 4. No **Pátio**, clique em **Iniciar viagem** e confira motorista e destino. Ao confirmar a saída, o caminhão deixa o pátio e aparece em **Em trânsito**.
 5. Quando o veículo voltar, use **Retorno** e confirme. No **Painel**, busque a placa e selecione a viagem concluída para consultar horários, cargas e notas.
 
 ![Painel com a distribuição da frota, últimas movimentações e consulta de viagens por placa](docs/historico.png)
+
+## Motoristas e manutenção
+
+Em **Motoristas**, cadastre o nome e a validade da CNH. Selecione **Vincular** para atribuir um caminhão livre ou use **Editar cadastro** na frota para substituir o motorista. Cada motorista fica vinculado a um caminhão por vez. A saída registra o nome na viagem e impede a troca até o retorno.
+
+Na atualização, o sistema cria um cadastro separado para cada caminhão com nome de motorista preenchido. Isso preserva homônimos. Preencha a validade em **Motoristas → Editar** antes da próxima saída. O TruckYard usa a data informada pela equipe e o calendário de São Paulo. A data de vencimento está incluída no período de validade. O aviso começa 30 dias antes.
+
+Em **Manutenção**, use **Atualizar km** para informar a leitura do hodômetro e a quilometragem da próxima preventiva. O controle depende dessas leituras manuais. O aviso aparece quando faltam até 500 km. A leitura não pode diminuir.
+
+![Plano de manutenção com quilometragem, próximas revisões e serviços em andamento](docs/manutencao.png)
+
+- A manutenção aberta ou a preventiva vencida bloqueia o planejamento e a saída. Uma viagem já planejada fica preservada.
+- A saída exige motorista vinculado e CNH válida. O retorno continua disponível se a CNH ou a revisão vencer durante a viagem.
+- Ao concluir uma preventiva, informe a próxima revisão acima da leitura atual. Uma corretiva preserva o prazo da preventiva. Consulte **Histórico** para conferir os serviços, as datas e as leituras por veículo.
 
 ## Indicadores e previsões
 
