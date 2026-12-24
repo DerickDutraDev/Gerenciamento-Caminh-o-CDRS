@@ -61,6 +61,7 @@ app.MapGet("/", (HttpContext context) =>
     Results.Redirect(context.User.IsInRole(Roles.Manager) ? "/dashboard.html" : "/patio.html")).RequireAuthorization();
 app.MapGet("/patio.html", () => Page("patio.html")).RequireAuthorization("Operate");
 app.MapGet("/dashboard.html", () => Page("dashboard.html")).RequireAuthorization();
+app.MapGet("/relatorios.html", () => Page("relatorios.html")).RequireAuthorization();
 app.MapGet("/admin.html", () => Page("admin.html")).RequireAuthorization("Admin");
 app.MapControllers().RequireAuthorization();
 

@@ -15,6 +15,7 @@ async function loadSession() {
         ['/patio.html#transito', 'route', 'Em trânsito'],
         ['/patio.html#frota', 'truck', 'Frota'],
         ['/dashboard.html', 'chart', 'Painel'],
+        ['/relatorios.html', 'report', 'Relatórios'],
         ['/admin.html', 'users', 'Administração']
     ];
     nav.innerHTML = `
@@ -32,7 +33,7 @@ async function loadSession() {
     nav.querySelector('.identity small').textContent = session.role;
     const items = nav.querySelector('.navlinks');
     for (const [url, icon, label] of links) {
-        if (session.role === 'Gestor' && url !== '/dashboard.html') continue;
+        if (session.role === 'Gestor' && !['/dashboard.html', '/relatorios.html'].includes(url)) continue;
         if (url === '/admin.html' && session.role !== 'Administrador') continue;
         const link = document.createElement('a');
         link.href = url;

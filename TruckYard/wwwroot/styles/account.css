@@ -11,6 +11,7 @@
 }
 
 .icon { font: normal 1.2em/1 Icons; display: inline-flex; }
+.report::before { content: "\f38b"; }
 .truck::before { content: "\f5ea"; }
 .grid::before { content: "\f3fc"; }
 .parcel::before { content: "\f1c7"; }
@@ -245,6 +246,8 @@ dialog form > button { margin-top: 6px; }
 }
 
 @media (max-width: 760px) {
+    .navlinks { flex-wrap: wrap; gap: 4px; }
+    #account .navlinks a { flex: auto; justify-content: center; padding: 8px 5px; font-size: 12px; gap: 5px; }
     .login { display: block; }
     .login::before { display: block; height: 24dvh; background-position: center 60%; }
     .login .box { padding: 24px; }

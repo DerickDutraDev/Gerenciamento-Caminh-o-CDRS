@@ -15,13 +15,50 @@ function statusBadge(status) {
 }
 
 function renderMetrics(container, metrics) {
-    container.innerHTML = metrics.map(([icon, label, value]) => `
-        <div class="metric"><i class="icon ${icon}"></i><div><small>${label}</small><b>${value}</b></div></div>
-    `).join('');
+    container.replaceChildren(...metrics.map(([icon, label, value]) => {
+        const metric = document.createElement('div');
+        metric.className = 'metric';
+        metric.innerHTML = '<i></i><div><small></small><b></b></div>';
+        metric.firstChild.className = 'icon ' + icon;
+        metric.querySelector('small').textContent = label;
+        metric.querySelector('b').textContent = value;
+        return metric;
+    }));
 }
 
 function markUpdated(button) {
     button.title = 'Atualizar agora';
     button.querySelector('span').textContent = 'Atualizado às ' +
         new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function duration(seconds) {
+    if (seconds == null) return '—';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 1) return '< 1 min';
+    if (minutes < 60) return minutes + ' min';
+    const rest = minutes % 60;
+    return Math.floor(minutes / 60) + ' h' + (rest ? ' ' + rest + ' min' : '');
+}
+
+function elapsed(start) {
+    return duration((Date.now() - asDate(start).getTime()) / 1000);
+}
+
+function overdue(trip) {
+    return trip?.departedAt && !trip.completedAt && trip.expectedReturnAt && asDate(trip.expectedReturnAt) < Date.now();
+}
+
+function forecastLabel(trip) {
+    if (!trip?.expectedReturnAt) return 'Sem previsão';
+    const source = trip.estimatedFromHistory ? 'Estimativa da rota' : 'Retorno previsto';
+    return source + ' · ' + localTime(trip.expectedReturnAt);
+}
+
+function timing(truck) {
+    const labels = [];
+    if (truck.yardSince) labels.push('Pátio · ' + elapsed(truck.yardSince));
+    if (truck.loadingSince) labels.push('Carga · ' + elapsed(truck.loadingSince));
+    if (truck.trip?.departedAt) labels.push('Em viagem · ' + elapsed(truck.trip.departedAt));
+    return labels.join('  /  ');
 }
