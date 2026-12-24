@@ -10,14 +10,43 @@ async function loadSession() {
         location.replace('/login.html');
         throw new Error('Entre novamente para continuar.');
     }
+    const links = [
+        ['/patio.html', 'grid', 'Pátio'],
+        ['/patio.html#transito', 'route', 'Em trânsito'],
+        ['/patio.html#frota', 'truck', 'Frota'],
+        ['/dashboard.html', 'chart', 'Painel'],
+        ['/admin.html', 'users', 'Administração']
+    ];
     nav.innerHTML = `
-        <strong></strong><span></span>
-        <a href="/admin.html" hidden>Administração</a>
-        <button type="button" id="changePassword">Alterar senha</button>
-        <button type="button" id="logout">Sair</button>`;
+        <a class="brand" href="/"><i class="icon truck"></i>TruckYard</a>
+        <div class="site"><i class="icon building"></i><strong></strong></div>
+        <div class="navlinks"></div>
+        <div class="profile">
+            <div class="identity"><b></b><div><span></span><small></small></div></div>
+            <button id="changePassword" title="Alterar senha"><i class="icon key"></i>Alterar senha</button>
+            <button id="logout" title="Sair"><i class="icon logout"></i>Sair</button>
+        </div>`;
     nav.querySelector('strong').textContent = session.yard;
-    nav.querySelector('span').textContent = session.username + ' · ' + session.role;
-    nav.querySelector('a').hidden = session.role !== 'Administrador';
+    nav.querySelector('.identity b').textContent = session.username.slice(0, 2).toUpperCase();
+    nav.querySelector('.identity span').textContent = session.username;
+    nav.querySelector('.identity small').textContent = session.role;
+    const items = nav.querySelector('.navlinks');
+    for (const [url, icon, label] of links) {
+        if (session.role === 'Gestor' && url !== '/dashboard.html') continue;
+        if (url === '/admin.html' && session.role !== 'Administrador') continue;
+        const link = document.createElement('a');
+        link.href = url;
+        link.innerHTML = `<i class="icon ${icon}"></i>${label}`;
+        items.append(link);
+    }
+    function highlight() {
+        for (const item of items.children) {
+            if (item.pathname === location.pathname && item.hash === location.hash) item.setAttribute('aria-current', 'page');
+            else item.removeAttribute('aria-current');
+        }
+    }
+    highlight();
+    window.addEventListener('hashchange', highlight);
     nav.querySelector('#changePassword').onclick = () => passwordDialog();
     nav.querySelector('#logout').onclick = async () => {
         try {
@@ -84,7 +113,7 @@ function passwordDialog(user) {
                 });
             }
             dialog.close();
-            alert('Senha atualizada.');
+            showToast('Senha atualizada.');
         } catch (error) {
             dialog.querySelector('[role=alert]').textContent = error.message;
         }
@@ -96,3 +125,39 @@ function passwordDialog(user) {
 window.addEventListener('pageshow', event => {
     if (event.persisted) location.reload();
 });
+
+function showToast(message, type = 'success') {
+    const toast = document.createElement('div');
+    toast.className = 'toast ' + type;
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.textContent = message;
+    document.querySelector('.toast')?.remove();
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), 4200);
+}
+
+async function readJson(url) {
+    const response = await yardRequest(url);
+    if (!response.ok) throw new Error('Falha ao consultar os dados. Tente atualizar.');
+    return response.json();
+}
+
+function asDate(value) {
+    // O SQLite devolve os horários UTC sem o indicador de fuso.
+    return new Date(value.endsWith('Z') ? value : value + 'Z');
+}
+
+function localTime(value) {
+    return asDate(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function observeYard(refresh) {
+    const update = () => {
+        if (!document.hidden && !document.querySelector('dialog[open]')) refresh();
+    };
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('storage', event => {
+        if (event.key === 'yard-update') update();
+    });
+    setInterval(update, 30000);
+}

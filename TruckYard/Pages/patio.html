@@ -1,74 +1,50 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Pátio — TruckYard</title>
-    <link rel="stylesheet" href="/styles/patio.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pátio · TruckYard</title>
     <link rel="stylesheet" href="/styles/account.css">
+    <link rel="stylesheet" href="/styles/patio.css">
 </head>
 <body>
-    <div class="container">
-        <nav id="account" aria-label="Minha conta"></nav>
-        <div class="header">
-            <h1>Pátio — Caminhões</h1>
-            <div class="controls">
-                <button id="refresh">Atualizar</button>
-                <button id="open-dashboard">Consultar painel</button>
-            </div>
-        </div>
-
-        <div class="grid">
+    <nav id="account" aria-label="Navegação principal"></nav>
+    <main class="workspace">
+        <header class="page-header">
             <div>
-                <div class="card">
-                    <h3>Caminhões no Pátio</h3>
-                    <div id="yard-list"></div>
-                    <div id="yard-empty" class="list-empty" style="display:none">Nenhum caminhão no pátio</div>
-                </div>
-
-                <div class="card" style="margin-top:12px">
-                    <h3>Registrar Entrada / Saída</h3>
-                    <div class="form-row">
-                        <label for="truckIdInput">Placa</label><select id="truckIdInput"></select>
-                        <button hidden id="btn-entry" class="btn">Registrar Entrada</button>
-                        <button hidden id="btn-exit" class="btn" style="background:#db5245">Registrar Saída</button>
-                    </div>
-                    <div class="small">Selecione a placa para ver a movimentação disponível.</div>
-                </div>
+                <h1 id="title">Controle do pátio</h1>
+                <button class="update" id="refresh"><i class="icon refresh"></i><span>Atualizar</span></button>
             </div>
-
-            <div>
-                <div class="card">
-                    <h3>Detalhes / Ações</h3>
-                    <div id="selected-info"><div class="small">Selecione um caminhão para ver detalhes.</div></div>
-                </div>
-
-                <div class="card" style="margin-top:12px">
-                    <h3>Adicionar caminhão</h3>
-                    <div id="create-form">
-                        <div class="form-row">
-                            <input id="newPlate" placeholder="Placa" />
-                            <input id="newModel" placeholder="Modelo" />
-                        </div>
-                        <div class="form-row">
-                            <input id="newDriver" placeholder="Motorista" />
-                            <select id="newStatus">
-                                <option value="Available">Disponível</option>
-                                <option value="InYard">No pátio</option>
-                                <option value="Loading">Em carregamento</option>
-                                <option value="Unloading">Em descarga</option>
-                                <option value="InTransit">Em trânsito</option>
-                                <option value="Maintenance">Em manutenção</option>
-                            </select>
-                        </div>
-                        <button id="createTruck" class="btn">Criar caminhão</button>
-                    </div>
-                </div>
+            <div class="buttons">
+                <button id="createTruck" class="secondary"><i class="icon plus"></i>Novo caminhão</button>
+                <button id="entry"><i class="icon enter"></i>Registrar entrada</button>
             </div>
-        </div>
-    </div>
-
+        </header>
+        <div id="metrics" class="metrics"></div>
+        <section class="box fleet">
+            <div class="toolbar">
+                <div class="list-heading">
+                    <h2 id="list-title">Veículos no pátio</h2>
+                    <small id="breakdown">Inclui veículos em carga e descarga</small>
+                </div>
+                <label class="search"><i class="icon search-icon"></i>
+                    <input id="search" type="search" placeholder="Placa ou motorista" aria-label="Buscar por placa ou motorista">
+                </label>
+                <select id="filter" aria-label="Filtrar por situação"><option value="">Todas as situações</option></select>
+            </div>
+            <div class="row headings" aria-hidden="true">
+                <span>Veículo</span><span>Motorista</span><span>Situação</span><span>Destino</span><span>Ações</span>
+            </div>
+            <div id="yard-list" aria-live="polite">Carregando veículos…</div>
+        </section>
+    </main>
+    <dialog id="dialog" class="box">
+        <header><h2 id="dialog-title"></h2><button id="close" aria-label="Fechar" class="plain"><i class="icon close"></i></button></header>
+        <div id="content"></div>
+        <p id="error" role="alert"></p>
+    </dialog>
     <script src="/scripts/session.js"></script>
     <script src="/scripts/status.js"></script>
-    <script src="/scripts/patio.js"></script>
+    <script type="module" src="/scripts/patio.js"></script>
 </body>
 </html>

@@ -2,74 +2,64 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Dashboard — TruckYard</title>
-    <link rel="stylesheet" href="/styles/dashboard.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Painel · TruckYard</title>
     <link rel="stylesheet" href="/styles/account.css">
+    <link rel="stylesheet" href="/styles/dashboard.css">
 </head>
 <body>
-    <div class="wrap">
-        <nav id="account" aria-label="Minha conta"></nav>
-        <header class="topbar">
-            <div class="brand">
-                <div class="logo">🚚</div>
-                <div>
-                    <div class="title">TruckYard</div>
-                    <div class="subtitle">Painel — Transportadora</div>
-                </div>
-            </div>
-            <div class="actions">
-                <button id="backBtn" class="btn ghost">← Pátio</button>
-                <button id="refreshBtn" class="btn">Atualizar</button>
+    <nav id="account" aria-label="Navegação principal"></nav>
+    <main class="workspace">
+        <header class="page-header">
+            <div>
+                <h1>Painel da operação</h1>
+                <button class="update" id="refreshBtn"><i class="icon refresh"></i><span>Atualizar</span></button>
             </div>
         </header>
-
-        <main class="main-grid">
-            <section class="card overview">
-                <h3>Visão Geral</h3>
-                <div id="stats" class="stats">
-                   
-                    <div class="stub">Carregando...</div>
+        <div class="metrics" id="stats"></div>
+        <div class="summary">
+            <section class="box">
+                <h2>Distribuição da frota</h2>
+                <div id="distribution"></div>
+            </section>
+            <section class="box">
+                <h2>Últimas movimentações</h2>
+                <div class="scroll" id="movements"></div>
+            </section>
+        </div>
+        <section class="box" id="history">
+            <h2>Viagens e documentos</h2>
+            <div class="lookup">
+                <div>
+                    <div class="buttons">
+                        <label class="search"><i class="icon search-icon"></i>
+                            <input id="search" type="search" placeholder="Buscar placa" aria-label="Buscar placa">
+                        </label>
+                        <select id="scope" aria-label="Veículos exibidos">
+                            <option value="all">Toda a frota</option>
+                            <option value="yard">No pátio</option>
+                            <option value="transit">Em trânsito</option>
+                        </select>
+                    </div>
+                    <div id="truckList" class="scroll"></div>
                 </div>
-            </section>
-
-            <section class="card trucks">
-                <h3>Consultar caminhões</h3>
-                <select id="scope" aria-label="Veículos exibidos">
-                    <option value="yard">No pátio</option>
-                    <option value="all">Toda a frota</option>
-                </select>
-                <input id="search" type="search" placeholder="Buscar placa" aria-label="Buscar placa">
-                <div id="truckList" class="list"></div>
-            </section>
-
-            <section class="card rightcol">
-                <h3>Detalhes do caminhão</h3>
-                <div id="truckDetails" class="details">
-                    <div class="hint">Selecione uma placa para consultar as viagens.</div>
-                </div>
-            </section>
-
-            <section class="card movements">
-                <h3>Últimos movimentos</h3>
-                <div id="movements" class="list small"></div>
-            </section>
-        </main>
-    </div>
-
+                <div id="truckDetails" aria-live="polite"></div>
+            </div>
+        </section>
+    </main>
     <template id="tripDetails">
         <div class="plate"></div>
         <div class="meta"></div>
         <label for="trip">Viagem</label>
         <select id="trip"></select>
-        <div class="small" id="dates"></div>
+        <small id="dates"></small>
         <h4>Cargas</h4>
         <div id="cargos"></div>
         <h4>NF-e e documentos</h4>
         <div id="nfeArea"></div>
         <form class="upload-row">
             <input type="file" aria-label="Documento" name="file" required accept=".pdf,.png,.jpg,.jpeg">
-            <button class="btn small">Enviar NF-e</button>
+            <button>Enviar NF-e</button>
         </form>
     </template>
     <script src="/scripts/session.js"></script>

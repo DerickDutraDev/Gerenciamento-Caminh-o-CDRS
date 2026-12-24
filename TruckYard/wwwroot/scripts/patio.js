@@ -1,432 +1,291 @@
-let isAdmin = false;
-
-function escapeHtml(value) {
-    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-}
-
-const api = {
-    trucks: '/api/trucks',
-    patio: '/api/trucks/patio',
-    movements: '/api/movements',
-    cargo: '/api/cargo',
-    dashboard: '/api/dashboard'
+const session = await sessionReady;
+const byId = id => document.getElementById(id);
+const dialog = byId('dialog');
+const content = byId('content');
+const search = byId('search');
+const filter = byId('filter');
+const views = {
+    patio: ['Controle do pátio', 'Veículos no pátio', truck => truck.isInYard],
+    transito: ['Em trânsito', 'Viagens em andamento', truck => truck.status === 'InTransit'],
+    frota: ['Frota', 'Todos os veículos', () => true]
 };
+let fleet = [];
+let view;
+let revision = 0;
 
-// Toast notification
-function showToast(message, type = 'success') {
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    setTimeout(() => {
-        toast.remove();
-    }, 3000);
+function button(label, action, className = 'secondary') {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = className;
+    element.textContent = label;
+    element.onclick = action;
+    return element;
 }
 
-// Toggle loading state
-function setLoading(button, isLoading) {
-    if (isLoading) {
-        button.setAttribute('data-original-text', button.textContent);
-        button.innerHTML = '<span class="spinner"></span> Carregando...';
-        button.classList.add('loading');
-        button.disabled = true;
+function row(truck) {
+    const element = document.createElement('div');
+    element.className = 'row vehicle';
+    element.innerHTML = `
+        <button class="plain vehicle-name"><span class="plate"></span><small></small></button>
+        <span class="driver"></span><div class="state"></div><span class="destination"></span>
+        <div class="row-actions"></div>`;
+    element.querySelector('.plate').textContent = truck.plate;
+    element.querySelector('small').textContent = truck.model;
+    element.querySelector('.driver').textContent = truck.driverName;
+    element.querySelector('.state').append(statusBadge(truck.status));
+    element.querySelector('.destination').textContent = truck.trip?.destination || '—';
+    element.querySelector('.vehicle-name').onclick = () => details(truck);
+    const actions = element.querySelector('.row-actions');
+    if (truck.status === 'Maintenance') {
+        actions.append(button('Liberar', () => release(truck)));
+    } else if (!truck.isInYard) {
+        actions.append(button(truck.status === 'InTransit' ? 'Retorno' : 'Entrada', () => movement(truck)));
+    } else if (truck.trip) {
+        actions.append(button('Iniciar viagem', () => movement(truck), 'depart'));
     } else {
-        const originalText = button.getAttribute('data-original-text');
-        if (originalText) {
-            button.textContent = originalText;
-        }
-        button.classList.remove('loading');
-        button.disabled = false;
+        actions.append(button('Planejar viagem', () => plan(truck)));
+    }
+    const more = button('', () => details(truck), 'plain more');
+    more.innerHTML = '<i class="icon more-icon"></i>';
+    more.setAttribute('aria-label', 'Detalhes de ' + truck.plate);
+    actions.append(more);
+    return element;
+}
+
+function render() {
+    const inside = fleet.filter(views.patio[2]);
+    const metrics = [
+        ['truck', 'Total no pátio', inside.length],
+        ['parcel', 'Carregando', inside.filter(t => t.status === 'Loading').length],
+        ['unload', 'Descarregando', inside.filter(t => t.status === 'Unloading').length],
+        ['route', 'Em trânsito', fleet.filter(views.transito[2]).length]
+    ];
+    renderMetrics(byId('metrics'), metrics);
+    const query = search.value.trim().toLowerCase();
+    const visible = fleet.filter(views[view][2]).filter(truck =>
+        (!filter.value || filter.value === truck.status) &&
+        (truck.plate + ' ' + truck.driverName).toLowerCase().includes(query));
+    const list = byId('yard-list');
+    list.replaceChildren(...visible.map(row));
+    if (!visible.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.innerHTML = '<i class="icon truck"></i><strong></strong><span></span>';
+        const noMatch = query || filter.value;
+        empty.querySelector('strong').textContent = noMatch ? 'Nenhum resultado' : 'Nenhum veículo nesta lista';
+        empty.querySelector('span').textContent = noMatch ? 'Revise a busca ou a situação selecionada.'
+            : !fleet.length ? 'Cadastre o primeiro caminhão para começar.'
+            : view === 'patio' ? 'Registre uma entrada para acompanhar o veículo aqui.' : 'As saídas aparecem aqui até o retorno.';
+        list.append(empty);
     }
 }
 
-// Adicionar spinner CSS se não existir
-if (!document.querySelector('style#spinner')) {
-    const style = document.createElement('style');
-    style.id = 'spinner';
-    style.textContent = `
-        .spinner {
-            display: inline-block;
-            width: 16px;
-            height: 16px;
-            border: 2px solid rgba(0,0,0,0.3);
-            border-radius: 50%;
-            border-top-color: #000;
-            animation: spin 1s ease-in-out infinite;
-        }
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-    `;
-    document.head.appendChild(style);
-}
-
-async function fetchYard() {
-    const refreshBtn = document.getElementById('refresh');
-    setLoading(refreshBtn, true);
+async function refresh() {
+    const request = ++revision;
     try {
-        const res = await yardRequest(api.trucks);
-        if (!res.ok) throw new Error('Falha ao carregar caminhões');
-        const trucks = await res.json();
-        const picker = document.getElementById('truckIdInput');
-        const previous = picker.value;
-        picker.replaceChildren(new Option('Selecione a placa', ''));
-        for (const truck of trucks) {
-            const option = new Option(truck.plate, truck.id);
-            option.dataset.inside = String(truck.isInYard);
-            picker.add(option);
+        const data = await readJson('/api/trucks/overview');
+        if (request !== revision) return;
+        if (JSON.stringify(fleet) !== JSON.stringify(data)) {
+            fleet = data;
+            render();
         }
-        picker.value = previous;
-        updateActions();
-        renderYard(trucks.filter(truck => truck.isInYard));
+        markUpdated(byId('refresh'));
     } catch (error) {
         showToast(error.message, 'error');
-        console.error(error);
-    } finally {
-        setLoading(refreshBtn, false);
     }
 }
 
-function renderYard(trucks) {
-    const root = document.getElementById('yard-list');
-    if (!trucks.length) {
-        document.getElementById('yard-empty').style.display = 'block';
-        root.innerHTML = '';
+function changeView() {
+    const key = location.hash.slice(1);
+    view = Object.hasOwn(views, key) ? key : 'patio';
+    const [title, heading] = views[view];
+    document.title = title + ' · TruckYard';
+    byId('title').textContent = title;
+    byId('list-title').textContent = heading;
+    byId('breakdown').hidden = view !== 'patio';
+    search.value = '';
+    filter.value = '';
+    filter.hidden = view === 'transito';
+    filter.replaceChildren(new Option('Todas as situações', ''));
+    for (const [status, label] of Object.entries(statusLabels)) {
+        if (view === 'patio' && status === 'InTransit') continue;
+        filter.add(new Option(label, status));
+    }
+    dialog.close();
+    render();
+}
+
+function open(title) {
+    byId('dialog-title').textContent = title;
+    byId('error').textContent = '';
+    content.replaceChildren();
+    if (!dialog.open) dialog.showModal();
+}
+
+async function submit(action, message) {
+    if (dialog.hasAttribute('aria-busy')) return;
+    dialog.setAttribute('aria-busy', 'true');
+    byId('error').textContent = '';
+    try {
+        await action();
+        dialog.close();
+        localStorage.setItem('yard-update', Date.now());
+        await refresh();
+        showToast(message);
+    } catch (error) {
+        byId('error').textContent = error.message;
+        await refresh();
+    } finally {
+        dialog.removeAttribute('aria-busy');
+    }
+}
+
+function form(title, fields, label, action, message) {
+    open(title);
+    const element = document.createElement('form');
+    element.innerHTML = fields + '<button type="submit"></button>';
+    element.querySelector('button').textContent = label;
+    element.onsubmit = event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(element));
+        submit(() => action(data), message);
+    };
+    content.append(element);
+    element.querySelector('input, select, button').focus();
+    return element;
+}
+
+function edit(truck) {
+    const editor = form(truck ? 'Editar caminhão' : 'Novo caminhão', `
+        <label>Placa<input name="plate" required maxlength="20" pattern=".*\\S.*"></label>
+        <label>Modelo<input name="model" required maxlength="100" pattern=".*\\S.*"></label>
+        <label>Motorista<input name="driverName" required maxlength="100" pattern=".*\\S.*"></label>
+        ${truck ? '' : '<label>Situação inicial<select name="status"></select></label>'}`,
+        truck ? 'Salvar alterações' : 'Cadastrar caminhão', data => {
+            data.plate = data.plate.trim().toUpperCase();
+            data.driverName = data.driverName.trim();
+            data.model = data.model.trim();
+            if (truck) return sendJson('/api/trucks/' + truck.id, 'PUT', data);
+            return sendJson('/api/trucks', 'POST', data).then(() => {
+                location.hash = 'frota';
+                search.value = '';
+                filter.value = '';
+            });
+        }, truck ? 'Cadastro atualizado' : 'Caminhão cadastrado');
+    if (truck) {
+        for (const field of ['plate', 'model', 'driverName']) editor.elements[field].value = truck[field];
+    } else {
+        for (const [value, label] of Object.entries(statusLabels)) {
+            editor.elements.status.add(new Option(value === 'Available' ? 'Fora do pátio' : label, value));
+        }
+    }
+}
+
+function plan(truck) {
+    form('Planejar viagem · ' + truck.plate, `
+        <label>Origem<input required name="origin"></label>
+        <label>Destino<input required name="destination"></label>
+        <small>O caminhão fica no pátio até você confirmar a saída.</small>`,
+        'Planejar viagem', data => sendJson('/api/trucks/' + truck.id + '/trips', 'POST', data),
+        'Viagem planejada. Confirme a saída quando o caminhão partir.');
+}
+
+function cargo(truck) {
+    form('Adicionar carga · ' + truck.plate, `
+        <label>Descrição<input required name="description"></label>
+        <label>Peso em kg<input required name="weightKg" type="number" min="0.01" step="0.01"></label>`,
+        'Adicionar carga', data => sendJson('/api/cargo', 'POST',
+            { truckId: truck.id, expectedTripId: truck.trip?.id ?? 0,
+                description: data.description, weightKg: Number(data.weightKg) }),
+        'Carga adicionada');
+}
+
+function record(truck) {
+    const payload = { truckId: truck.id, expectedTripId: truck.trip?.id ?? 0, expectedStatus: truck.status };
+    return sendJson('/api/movements/' + (truck.isInYard ? 'exit' : 'entry'), 'POST', payload);
+}
+
+function movement(truck) {
+    const action = truck.isInYard ? 'saída' : truck.status === 'InTransit' ? 'retorno' : 'entrada';
+    const editor = form('Confirmar ' + action + ' · ' + truck.plate, '<p></p>', 'Confirmar ' + action,
+        () => record(truck), truck.isInYard ? 'Saída registrada. Caminhão em trânsito.' : truck.trip ? 'Retorno registrado. Viagem concluída.' : 'Entrada registrada.');
+    const route = truck.trip ? truck.trip.origin + ' → ' + truck.trip.destination : truck.model;
+    editor.querySelector('p').textContent = truck.driverName + ' · ' + route;
+}
+
+function entry() {
+    const outside = fleet.filter(truck => !truck.isInYard && truck.status !== 'Maintenance');
+    if (!outside.length) {
+        open('Registrar entrada');
+        content.textContent = 'Nenhum caminhão disponível fora do pátio.';
+        content.append(button('Novo caminhão', () => edit()));
         return;
     }
-    document.getElementById('yard-empty').style.display = 'none';
-    root.innerHTML = trucks.map(t => `
-    <div class="truck" data-id="${t.id}">
-      <div>
-        <div><b>${escapeHtml(t.plate)}</b> — ${escapeHtml(t.model)}</div>
-        <div class="meta">Motorista: ${escapeHtml(t.driverName)} • Status: ${statusLabels[t.status]}</div>
-        <div class="small">Última atualização: ${t.lastUpdate ? new Date(t.lastUpdate).toLocaleString() : '-'}</div>
-      </div>
-      <div class="actions">
-        <button onclick="selectTruck(${t.id})">Ver detalhes</button>
-        <button onclick="setStatus(${t.id}, 'Loading')">Carregar</button>
-        <button onclick="registerExit(${t.id})" style="background:#db5245">Sair</button>
-      </div>
-    </div>
-  `).join('');
-}
-
-window.selectTruck = async function (id) {
-    try {
-        const res = await yardRequest(`${api.trucks}/${id}`);
-        if (!res.ok) throw new Error('Caminhão não encontrado');
-        const t = await res.json();
-        document.getElementById('selected-info').innerHTML = `
-        <div><b>${escapeHtml(t.plate)}</b> — ${escapeHtml(t.model)}</div>
-        <div class="small">Motorista: ${escapeHtml(t.driverName)}</div>
-        <div class="small">Status: ${statusLabels[t.status]}</div>
-        <div style="margin-top:12px">
-          <button onclick="openEdit(${t.id})" class="btn">Editar</button>
-          <button ${isAdmin ? '' : 'hidden'} onclick="deleteTruck(${t.id})" style="background:#db5245">Remover</button>
-        </div>
-        <div id="trip-panel"></div>
-        <div style="margin-top:16px">
-          <h4>Cargas</h4>
-          <div id="cargo-list">${t.cargos.map(c => `<div class="small">${escapeHtml(c.description)} — ${c.weightKg}kg</div>`).join('') || '<div class="small">Nenhuma carga</div>'}</div>
-          <hr/>
-          <div style="margin-top:12px">
-            <input id="newCargoDesc" placeholder="Descrição" class="small-input"/>
-            <input id="newCargoWeight" placeholder="Peso kg" type="number" class="small-input"/>
-            <button onclick="addCargo(${t.id})" class="btn">Adicionar carga</button>
-          </div>
-        </div>
-      `;
-        await renderTrip(t);
-        document.getElementById('truckIdInput').value = t.id;
-        updateActions();
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-};
-
-async function renderTrip(truck) {
-    const panel = document.getElementById('trip-panel');
-    const url = api.trucks + '/' + truck.id + '/trips';
-    const response = await yardRequest(url);
-    if (!response.ok) throw new Error('Falha ao consultar viagens');
-    const trips = await response.json();
-    const open = trips.find(trip => !trip.completedAt);
-    if (open) {
-        panel.textContent = 'Viagem aberta: ' + open.origin + ' → ' + open.destination;
-    } else if (truck.isInYard && truck.status !== 'Maintenance') {
-        panel.innerHTML = '<h4>Planejar viagem</h4><form><input name="origin" aria-label="Origem" placeholder="Origem" required><input name="destination" aria-label="Destino" placeholder="Destino" required><button>Planejar</button></form>';
-        panel.querySelector('form').onsubmit = async event => {
-            event.preventDefault();
-            const body = Object.fromEntries(new FormData(event.target));
-            try {
-                const result = await yardRequest(url, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
-                if (!result.ok) throw new Error(await result.text());
-                await selectTruck(truck.id);
-            } catch (error) { showToast(error.message, 'error'); }
-        };
+    const editor = form('Registrar entrada', '<label>Caminhão<select required name="truck"></select></label>',
+        'Confirmar entrada', data => record(outside.find(t => t.id === Number(data.truck))), 'Entrada registrada.');
+    const picker = editor.elements.truck;
+    picker.add(new Option('Selecione a placa', ''));
+    for (const truck of outside) {
+        picker.add(new Option(truck.plate + ' · ' + truck.driverName + (truck.trip ? ' · Retorno de ' + truck.trip.destination : ''), truck.id));
     }
 }
 
-window.openEdit = async function (id) {
-    try {
-        const res = await yardRequest(`${api.trucks}/${id}`);
-        if (!res.ok) throw new Error('Falha ao carregar dados do caminhão');
-        const t = await res.json();
-        const html = `
-        <div>
-          <div class="form-row">
-            <input id="editPlate" value="${escapeHtml(t.plate)}" placeholder="Placa"/>
-            <input id="editModel" value="${escapeHtml(t.model)}" placeholder="Modelo"/>
-          </div>
-          <div class="form-row">
-            <input id="editDriver" value="${escapeHtml(t.driverName)}" placeholder="Motorista"/>
-            <select id="editStatus">
-              <option value='Available' ${t.status === 'Available' ? 'selected' : ''}>Disponível</option>
-              <option value='InYard' ${t.status === 'InYard' ? 'selected' : ''}>No pátio</option>
-              <option value='Loading' ${t.status === 'Loading' ? 'selected' : ''}>Em carregamento</option>
-              <option value='Unloading' ${t.status === 'Unloading' ? 'selected' : ''}>Em descarga</option>
-              <option value='InTransit' ${t.status === 'InTransit' ? 'selected' : ''}>Em trânsito</option>
-              <option value='Maintenance' ${t.status === 'Maintenance' ? 'selected' : ''}>Em manutenção</option>
-            </select>
-          </div>
-          <div style="margin-top:12px">
-            <button onclick="saveEdit(${id})" class="btn">Salvar alterações</button>
-          </div>
-        </div>
-      `;
-        document.getElementById('selected-info').innerHTML = html;
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-};
-
-window.saveEdit = async function (id) {
-    const plate = document.getElementById('editPlate').value;
-    const model = document.getElementById('editModel').value;
-    const driver = document.getElementById('editDriver').value;
-    const status = document.getElementById('editStatus').value;
-
-    if (!plate || !model || !driver) {
-        return showToast('Preencha todos os campos', 'error');
-    }
-
-    const payload = { plate, model, driverName: driver, status, isInYard: true };
-
-    const btn = document.querySelector('#selected-info button');
-    setLoading(btn, true);
-
-    try {
-        const res = await yardRequest(`/api/trucks/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            showToast('Caminhão atualizado com sucesso');
-            fetchYard();
-            // Recarrega os detalhes do caminhão
-            await selectTruck(id);
-        } else {
-            const error = await res.text();
-            throw new Error(error || 'Erro ao salvar');
-        }
-    } catch (error) {
-        showToast(error.message, 'error');
-    } finally {
-        setLoading(btn, false);
-    }
-};
-
-window.deleteTruck = async function (id) {
-    if (!confirm('Tem certeza que deseja remover este caminhão? Esta ação não pode ser desfeita.')) return;
-    try {
-        const res = await yardRequest(`/api/trucks/${id}`, { method: 'DELETE' });
-        if (res.ok) {
-            showToast('Caminhão removido com sucesso');
-            fetchYard();
-            document.getElementById('selected-info').innerHTML = '<div class="small">Selecione um caminhão para ver detalhes.</div>';
-        } else {
-            throw new Error('Erro ao remover caminhão');
-        }
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-};
-
-window.setStatus = async function (id, status) {
-    try {
-        const r = await yardRequest(`/api/trucks/${id}`);
-        if (!r.ok) throw new Error('Falha ao carregar caminhão');
-        const t = await r.json();
-        const payload = {
-            plate: t.plate,
-            model: t.model,
-            driverName: t.driverName,
-            status,
-            isInYard: t.isInYard
-        };
-        const res = await yardRequest(`/api/trucks/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            showToast('Status atualizado');
-            fetchYard();
-        } else {
-            throw new Error('Erro ao atualizar status');
-        }
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-};
-
-window.registerEntry = async function (id) {
-    const btn = document.getElementById('btn-entry');
-    setLoading(btn, true);
-    try {
-        const payload = { truckId: id, notes: 'Entrada registrada via UI' };
-        const res = await yardRequest(api.movements + '/entry', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            showToast('Entrada registrada');
-            fetchYard();
-        } else {
-            throw new Error('Erro ao registrar entrada');
-        }
-    } catch (error) {
-        showToast(error.message, 'error');
-    } finally {
-        setLoading(btn, false);
-    }
-};
-
-window.registerExit = async function (id) {
-    try {
-        const response = await yardRequest(api.trucks + '/' + id + '/trips');
-        if (!response.ok) throw new Error('Falha ao consultar destino.');
-        const open = (await response.json()).find(trip => !trip.completedAt);
-        const question = open ? 'Confirmar saída para ' + open.destination + '?' : 'Registrar saída deste caminhão?';
-        if (!confirm(question)) return;
-    } catch (error) { return showToast(error.message, 'error'); }
-    const btn = document.getElementById('btn-exit');
-    setLoading(btn, true);
-    try {
-        const payload = { truckId: id, notes: 'Saída registrada via UI' };
-        const res = await yardRequest(api.movements + '/exit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            showToast('Saída registrada');
-            fetchYard();
-        } else {
-            throw new Error('Erro ao registrar saída');
-        }
-    } catch (error) {
-        showToast(error.message, 'error');
-    } finally {
-        setLoading(btn, false);
-    }
-};
-
-window.addCargo = async function (truckId) {
-    const desc = document.getElementById('newCargoDesc').value;
-    const weight = parseFloat(document.getElementById('newCargoWeight').value || 0);
-    if (!desc) return showToast('Descrição vazia', 'error');
-    if (weight <= 0) return showToast('Peso inválido', 'error');
-
-    const btn = document.querySelector('#selected-info button[onclick^="addCargo"]');
-    setLoading(btn, true);
-
-    try {
-        const payload = { description: desc, weightKg: weight, truckId };
-        const res = await yardRequest(api.cargo, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            showToast('Carga adicionada');
-            selectTruck(truckId);
-            document.getElementById('newCargoDesc').value = '';
-            document.getElementById('newCargoWeight').value = '';
-            fetchYard();
-        } else {
-            throw new Error('Erro ao adicionar carga');
-        }
-    } catch (error) {
-        showToast(error.message, 'error');
-    } finally {
-        setLoading(btn, false);
-    }
-};
-
-function updateActions() {
-    const option = document.getElementById('truckIdInput').selectedOptions[0];
-    document.getElementById('btn-entry').hidden = !option?.value || option.dataset.inside === 'true';
-    document.getElementById('btn-exit').hidden = !option?.value || option.dataset.inside !== 'true';
+function release(truck) {
+    form('Concluir manutenção · ' + truck.plate, '', 'Liberar caminhão', () =>
+        sendJson('/api/trucks/' + truck.id, 'PUT', {
+            status: truck.isInYard ? 'InYard' : 'Available', expectedStatus: truck.status
+        }), 'Caminhão liberado.');
 }
-document.getElementById('truckIdInput').addEventListener('change', updateActions);
-document.getElementById('refresh').addEventListener('click', fetchYard);
 
-document.getElementById('createTruck').addEventListener('click', async () => {
-    const plate = document.getElementById('newPlate').value;
-    const model = document.getElementById('newModel').value;
-    const driver = document.getElementById('newDriver').value;
-    const status = document.getElementById('newStatus').value;
-
-    if (!plate) return showToast('Informe a placa', 'error');
-    if (!model) return showToast('Informe o modelo', 'error');
-    if (!driver) return showToast('Informe o motorista', 'error');
-
-    const btn = document.getElementById('createTruck');
-    setLoading(btn, true);
-
-    const payload = { plate, model, driverName: driver, status, isInYard: status === 'InYard' };
-    try {
-        const res = await yardRequest('/api/trucks', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-        });
-        if (res.ok) {
-            showToast('Caminhão criado com sucesso');
-            fetchYard();
-            document.getElementById('newPlate').value = '';
-            document.getElementById('newModel').value = '';
-            document.getElementById('newDriver').value = '';
-        } else {
-            const error = await res.text();
-            throw new Error(error || 'Erro ao criar caminhão');
-        }
-    } catch (error) {
-        showToast(error.message, 'error');
-    } finally {
-        setLoading(btn, false);
+function details(truck) {
+    open(truck.plate + ' · ' + truck.model);
+    const info = document.createElement('div');
+    info.className = 'details';
+    info.innerHTML = '<div class="buttons"><strong></strong></div><p></p><div class="buttons operations"></div><div class="buttons manage"></div>';
+    info.querySelector('strong').textContent = truck.driverName;
+    info.firstChild.append(statusBadge(truck.status));
+    info.querySelector('p').textContent = truck.trip ? truck.trip.origin + ' → ' + truck.trip.destination : 'Sem viagem aberta';
+    const actions = info.querySelector('.operations');
+    function status(label, next) {
+        actions.append(button(label, () => submit(() => sendJson('/api/trucks/' + truck.id, 'PUT',
+            { status: next, expectedStatus: truck.status }), 'Situação atualizada')));
     }
-});
+    if (truck.status === 'Maintenance') {
+        actions.append(button('Concluir manutenção', () => release(truck)));
+    } else {
+        if (truck.isInYard) {
+            if (!truck.trip) actions.append(button('Planejar viagem', () => plan(truck)));
+            if (truck.status !== 'Loading') status('Carregar', 'Loading');
+            if (truck.status !== 'Unloading') status('Descarregar', 'Unloading');
+            if (['Loading', 'Unloading'].includes(truck.status)) status('Finalizar operação', 'InYard');
+            actions.append(button('Adicionar carga', () => cargo(truck)));
+        }
+        if (!truck.trip && truck.status !== 'InTransit') status('Manutenção', 'Maintenance');
+        actions.append(button(truck.isInYard ? 'Registrar saída' : truck.status === 'InTransit' ? 'Registrar retorno' : 'Registrar entrada', () => movement(truck), ''));
+    }
+    const manage = info.querySelector('.manage');
+    manage.append(button('Editar cadastro', () => edit(truck), 'plain'));
+    const history = document.createElement('a');
+    history.href = '/dashboard.html?truck=' + truck.id;
+    history.textContent = 'Cargas e documentos';
+    manage.append(history);
+    if (session.role === 'Administrador') {
+        manage.append(button('Remover', () => {
+            if (confirm('Remover o caminhão ' + truck.plate + '?')) {
+                submit(() => sendJson('/api/trucks/' + truck.id, 'DELETE'), 'Caminhão removido');
+            }
+        }, 'plain danger'));
+    }
+    content.append(info);
+}
 
-document.getElementById('btn-entry').addEventListener('click', () => {
-    const id = parseInt(document.getElementById('truckIdInput').value || '0');
-    if (!id) return showToast('Informe o ID do caminhão', 'error');
-    registerEntry(id);
-});
-
-document.getElementById('btn-exit').addEventListener('click', () => {
-    const id = parseInt(document.getElementById('truckIdInput').value || '0');
-    if (!id) return showToast('Informe o ID do caminhão', 'error');
-    registerExit(id);
-});
-
-document.getElementById('open-dashboard').addEventListener('click', () => location.href = '/dashboard.html');
-
-sessionReady.then(session => {
-    isAdmin = session.role === 'Administrador';
-    return fetchYard();
-}).catch(error => showToast(error.message, 'error'));
+byId('close').onclick = () => dialog.close();
+byId('refresh').onclick = refresh;
+byId('createTruck').onclick = () => edit();
+byId('entry').onclick = entry;
+filter.onchange = render;
+search.oninput = render;
+window.addEventListener('hashchange', changeView);
+changeView();
+observeYard(refresh);
+refresh();
