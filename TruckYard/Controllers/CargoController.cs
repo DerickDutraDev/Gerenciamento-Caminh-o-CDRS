@@ -30,10 +30,14 @@ public class CargoController(AppDbContext db) : ControllerBase
     [HttpPost]
     public async Task<IActionResult> AddCargo([FromBody] CargoCreateDto dto)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var truck = await db.Trucks.FindAsync(dto.TruckId);
         if (truck == null) return NotFound("Truck not found");
 
         var tripId = await db.OpenTripIdAsync(dto.TruckId);
+        if (dto.ExpectedTripId.HasValue && dto.ExpectedTripId != (tripId ?? 0))
+            return Conflict("A viagem mudou. Confira o destino antes de adicionar a carga.");
+
         var cargo = new Cargo
         {
             Description = dto.Description,
@@ -44,6 +48,7 @@ public class CargoController(AppDbContext db) : ControllerBase
 
         db.Cargos.Add(cargo);
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(CargoDto.From(cargo));
     }

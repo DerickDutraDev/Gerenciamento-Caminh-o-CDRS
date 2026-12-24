@@ -1,10 +1,10 @@
-using TruckYard.Models;
 
 namespace TruckYard.Dtos;
 
-public class MovementExitDto
+public class RegisterMovementDto
 {
     public int TruckId { get; set; }
     public int? ExpectedTripId { get; set; }
+    public string? ExpectedStatus { get; set; }
     public string? Notes { get; set; }
 }

@@ -28,25 +28,28 @@ public class MovementsController(AppDbContext db) : ControllerBase
 
     [Authorize(Policy = "Operate")]
     [HttpPost("entry")]
-    public Task<IActionResult> RegisterEntry([FromBody] MovementEntryDto dto)
-        => Register(dto.TruckId, dto.Notes, MovementType.Entry);
+    public Task<IActionResult> RegisterEntry([FromBody] RegisterMovementDto dto)
+        => Register(dto, MovementType.Entry);
 
     [Authorize(Policy = "Operate")]
     [HttpPost("exit")]
-    public Task<IActionResult> RegisterExit([FromBody] MovementExitDto dto)
-        => Register(dto.TruckId, dto.Notes, MovementType.Exit, dto.ExpectedTripId);
+    public Task<IActionResult> RegisterExit([FromBody] RegisterMovementDto dto)
+        => Register(dto, MovementType.Exit);
 
-    private async Task<IActionResult> Register(int truckId, string? notes, MovementType type, int? expectedTripId = null)
+    private async Task<IActionResult> Register(RegisterMovementDto dto, MovementType type)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var truck = await db.Trucks.FindAsync(truckId);
+        var truck = await db.Trucks.FindAsync(dto.TruckId);
         if (truck == null) return NotFound("Caminhão não encontrado.");
 
-        var trip = await db.OpenTripsFor(truckId).SingleOrDefaultAsync();
-        if (expectedTripId.HasValue && expectedTripId != (trip?.Id ?? 0))
-            return Conflict("A viagem mudou. Confira o destino antes de confirmar a saída.");
+        if (dto.ExpectedStatus != null && dto.ExpectedStatus != truck.Status.ToString())
+            return Conflict("A situação mudou. Confira o caminhão novamente.");
 
-        var movement = truck.RegisterMovement(type, DateTime.UtcNow, notes, trip);
+        var trip = await db.OpenTripsFor(dto.TruckId).SingleOrDefaultAsync();
+        if (dto.ExpectedTripId.HasValue && dto.ExpectedTripId != (trip?.Id ?? 0))
+            return Conflict("A viagem mudou. Confira o destino antes de confirmar.");
+
+        var movement = truck.RegisterMovement(type, DateTime.UtcNow, dto.Notes, trip);
         if (movement == null)
             return Conflict(type == MovementType.Entry
                 ? "O caminhão já está no pátio."
