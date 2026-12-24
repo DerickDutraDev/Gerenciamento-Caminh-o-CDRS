@@ -53,3 +53,13 @@
     .row-actions { grid-column: 2; grid-row: 2 / 4; gap: 2px; }
     .row-actions button { min-height: 42px; padding-inline: 8px; }
 }
+.state small, .destination small, #content p small {
+    display: block;
+    font-size: 12px;
+    margin-top: 4px;
+}
+.destination .danger { font-weight: 800; }
+@media (max-width: 800px) {
+    .state { max-width: 155px; }
+    .destination { font-size: 13px; }
+}

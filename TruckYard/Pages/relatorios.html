@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Relatórios · TruckYard</title>
+    <link rel="stylesheet" href="/styles/account.css">
+    <link rel="stylesheet" href="/styles/reports.css">
+</head>
+<body>
+    <nav id="account" aria-label="Navegação principal"></nav>
+    <main class="workspace">
+        <header class="page-header">
+            <div>
+                <h1>Relatório da operação</h1>
+                <small id="period" role="status"></small>
+            </div>
+            <button id="export" class="secondary" disabled><i class="icon report"></i>Exportar CSV</button>
+        </header>
+        <form class="box" id="range">
+            <label>De<input type="date" name="start" required></label>
+            <label>Até<input type="date" name="end" required></label>
+            <button>Consultar</button>
+            <div class="buttons">
+                <button type="button" data-days="1" class="plain">Hoje</button>
+                <button type="button" data-days="7" class="plain">7 dias</button>
+                <button type="button" data-days="30" class="plain">30 dias</button>
+            </div>
+        </form>
+        <p id="notice" role="alert"></p>
+        <div id="results" hidden>
+            <div id="metrics" class="metrics"></div>
+            <section class="box">
+                <div class="heading">
+                    <h2>Atividade por veículo</h2>
+                    <small id="counts"></small>
+                </div>
+                <div class="scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Placa</th><th>Entradas</th><th>Saídas</th><th>Permanência média</th>
+                                <th>Carga média</th><th>Retornos</th><th>Atrasos¹</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <div class="empty" hidden>Nenhuma atividade registrada neste período.</div>
+                <div class="notes">
+                    <p>As médias consideram a duração completa das atividades encerradas no período. O traço indica falta de medições.</p>
+                    <p>¹ Retornos em atraso sobre o total de retornos com previsão.</p>
+                </div>
+            </section>
+        </div>
+    </main>
+    <script src="/scripts/session.js"></script>
+    <script src="/scripts/status.js"></script>
+    <script type="module" src="/scripts/reports.js"></script>
+</body>
+</html>

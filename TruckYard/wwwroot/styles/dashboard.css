@@ -65,3 +65,9 @@ h2 { margin-bottom: 18px; }
     .movement { gap: 6px; }
     .movement small { font-size: 11px; }
 }
+.report-link, #alerts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.report-link { color: var(--navy); background: white; border: 1px solid var(--line); padding: 11px 15px; border-radius: 9px; }
+.workspace .delays { border-color: #f7c2c9; background: #fff7f8; margin-bottom: var(--gap); color: #94263a; }
+.delays h2 { font-size: 16px; margin-bottom: 10px; }
+#alerts button { background: white; border-color: #f7c2c9; padding: 8px 12px; font-size: 13px; }
+#alerts button:hover { background: #ffe9ec; }

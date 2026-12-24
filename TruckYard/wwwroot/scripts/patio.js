@@ -25,6 +25,7 @@ function button(label, action, className = 'secondary') {
 function row(truck) {
     const element = document.createElement('div');
     element.className = 'row vehicle';
+    element.dataset.id = truck.id;
     element.innerHTML = `
         <button class="plain vehicle-name"><span class="plate"></span><small></small></button>
         <span class="driver"></span><div class="state"></div><span class="destination"></span>
@@ -33,7 +34,22 @@ function row(truck) {
     element.querySelector('small').textContent = truck.model;
     element.querySelector('.driver').textContent = truck.driverName;
     element.querySelector('.state').append(statusBadge(truck.status));
-    element.querySelector('.destination').textContent = truck.trip?.destination || '—';
+    const time = document.createElement('small');
+    time.textContent = timing(truck);
+    element.querySelector('.state').append(time);
+    const destination = element.querySelector('.destination');
+    destination.textContent = truck.trip?.destination || '—';
+    if (truck.trip) {
+        const forecast = document.createElement('small');
+        forecast.textContent = forecastLabel(truck.trip);
+        destination.append(forecast);
+        if (overdue(truck.trip)) {
+            const warning = document.createElement('small');
+            warning.className = 'danger';
+            warning.textContent = 'Atraso de ' + elapsed(truck.trip.expectedReturnAt);
+            destination.append(warning);
+        }
+    }
     element.querySelector('.vehicle-name').onclick = () => details(truck);
     const actions = element.querySelector('.row-actions');
     if (truck.status === 'Maintenance') {
@@ -85,9 +101,14 @@ async function refresh() {
     try {
         const data = await readJson('/api/trucks/overview');
         if (request !== revision) return;
-        if (JSON.stringify(fleet) !== JSON.stringify(data)) {
-            fleet = data;
-            render();
+        const focused = document.activeElement;
+        const id = focused.closest('.vehicle')?.dataset.id;
+        fleet = data;
+        render();
+        if (id) {
+            const selector = focused.classList.contains('more') ? '.more'
+                : focused.classList.contains('vehicle-name') ? '.vehicle-name' : '.row-actions button';
+            byId('yard-list').querySelector(`[data-id="${id}"] ${selector}`)?.focus({ preventScroll: true });
         }
         markUpdated(byId('refresh'));
     } catch (error) {
@@ -185,9 +206,22 @@ function plan(truck) {
     form('Planejar viagem · ' + truck.plate, `
         <label>Origem<input required name="origin"></label>
         <label>Destino<input required name="destination"></label>
-        <small>O caminhão fica no pátio até você confirmar a saída.</small>`,
-        'Planejar viagem', data => sendJson('/api/trucks/' + truck.id + '/trips', 'POST', data),
+        <label>Retorno previsto (opcional)<input type="datetime-local" name="expectedReturnAt"></label>
+        <small>Sem horário informado, o sistema estima o retorno na saída se houver histórico da rota.</small>`,
+        'Planejar viagem', data => sendJson('/api/trucks/' + truck.id + '/trips', 'POST', {
+            ...data, expectedReturnAt: data.expectedReturnAt ? new Date(data.expectedReturnAt).toISOString() : null
+        }),
         'Viagem planejada. Confirme a saída quando o caminhão partir.');
+}
+
+function forecast(truck) {
+    const url = '/api/trucks/' + truck.id + '/trips/' + truck.trip.id + '/forecast';
+    const editor = form('Previsão de retorno · ' + truck.plate,
+        '<small></small><label>Novo horário<input type="datetime-local" name="expectedReturnAt" required></label>',
+        'Salvar previsão', data => sendJson(url, 'PUT', {
+            expectedReturnAt: new Date(data.expectedReturnAt).toISOString()
+        }), 'Previsão de retorno atualizada.');
+    editor.querySelector('small').textContent = forecastLabel(truck.trip);
 }
 
 function cargo(truck) {
@@ -211,6 +245,11 @@ function movement(truck) {
         () => record(truck), truck.isInYard ? 'Saída registrada. Caminhão em trânsito.' : truck.trip ? 'Retorno registrado. Viagem concluída.' : 'Entrada registrada.');
     const route = truck.trip ? truck.trip.origin + ' → ' + truck.trip.destination : truck.model;
     editor.querySelector('p').textContent = truck.driverName + ' · ' + route;
+    if (truck.trip?.expectedReturnAt) {
+        const current = document.createElement('small');
+        current.textContent = forecastLabel(truck.trip);
+        editor.querySelector('p').append(current);
+    }
 }
 
 function entry() {
@@ -246,6 +285,12 @@ function details(truck) {
     info.firstChild.append(statusBadge(truck.status));
     info.querySelector('p').textContent = truck.trip ? truck.trip.origin + ' → ' + truck.trip.destination : 'Sem viagem aberta';
     const actions = info.querySelector('.operations');
+    if (truck.trip) {
+        const current = document.createElement('small');
+        current.textContent = forecastLabel(truck.trip);
+        info.querySelector('p').append(current);
+        actions.append(button('Definir retorno', () => forecast(truck)));
+    }
     function status(label, next) {
         actions.append(button(label, () => submit(() => sendJson('/api/trucks/' + truck.id, 'PUT',
             { status: next, expectedStatus: truck.status }), 'Situação atualizada')));

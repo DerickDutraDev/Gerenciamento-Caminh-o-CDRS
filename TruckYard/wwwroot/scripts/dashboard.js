@@ -16,6 +16,23 @@ function renderOverview() {
         ['wrench', 'Manutenção', counts.Maintenance || 0]
     ]);
 
+    const late = fleet.filter(t => overdue(t.trip))
+        .sort((a, b) => asDate(a.trip.expectedReturnAt) - asDate(b.trip.expectedReturnAt));
+    $id('delays').hidden = !late.length;
+    $id('alerts').replaceChildren(...late.map(truck => {
+        const item = document.createElement('button');
+        item.className = 'plain';
+        item.textContent = truck.plate + ' · ' + truck.trip.destination + ' · ' + elapsed(truck.trip.expectedReturnAt);
+        item.onclick = () => {
+            $id('scope').value = 'all';
+            $id('search').value = truck.plate;
+            renderFleet();
+            selectTruck(truck);
+            $id('history').scrollIntoView();
+        };
+        return item;
+    }));
+
     const distribution = $id('distribution');
     distribution.replaceChildren();
     for (const [status, label] of Object.entries(statusLabels)) {
@@ -84,6 +101,7 @@ function renderDocuments(allCargos, trips, files) {
     const trip = trips.find(item => item.id === selected);
     const dates = [];
     if (trip?.departedAt) dates.push('Saída em ' + localTime(trip.departedAt));
+    if (trip?.expectedReturnAt) dates.push(forecastLabel(trip));
     if (trip?.completedAt) dates.push('Retorno em ' + localTime(trip.completedAt));
     $id('dates').textContent = dates.join(' · ');
     const cargos = allCargos.filter(cargo => cargo.tripId === selected);
@@ -126,6 +144,7 @@ async function selectTruck(truck, preferredTrip, silent = false) {
         panel.replaceChildren($id('tripDetails').content.cloneNode(true));
         panel.querySelector('.plate').textContent = truck.plate;
         panel.querySelector('.meta').textContent = [truck.driverName, truck.model, statusLabels[truck.status]].join(' · ');
+        if (timing(truck)) panel.querySelector('.meta').textContent += ' · ' + timing(truck);
         const picker = $id('trip');
         for (const trip of trips) {
             const state = trip.completedAt ? 'Concluída' : trip.departedAt ? 'Em trânsito' : 'Planejada';

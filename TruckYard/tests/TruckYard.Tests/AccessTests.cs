@@ -27,7 +27,7 @@ public class AccessTests : ApiTest
     public async Task AnonymousRequestsCannotReadDataOrRepeatSetup()
     {
         using var guest = NewClient();
-        foreach (var url in new[] { "/api/dashboard", "/api/trucks", "/api/nfe/download/1", "/swagger/index.html" })
+        foreach (var url in new[] { "/api/dashboard", "/api/dashboard/report", "/api/trucks", "/api/nfe/download/1", "/swagger/index.html" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(url)).StatusCode);
 
         var session = await Session(guest);
@@ -102,6 +102,11 @@ public class AccessTests : ApiTest
         await Create("gestor", Roles.Manager);
         using var http = NewClient();
         await Login(http, "gestor");
+        var report = await http.GetAsync("/api/dashboard/report?from=2026-01-01&until=2026-01-02");
+        Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+        var forecast = await http.PutAsJsonAsync("/api/trucks/1/trips/1/forecast",
+            new { expectedReturnAt = DateTime.UtcNow.AddHours(2) });
+        Assert.Equal(HttpStatusCode.Forbidden, forecast.StatusCode);
         foreach (var url in new[]
         {
             "/api/trucks/1/trips", "/api/cargo", "/api/movements/entry",

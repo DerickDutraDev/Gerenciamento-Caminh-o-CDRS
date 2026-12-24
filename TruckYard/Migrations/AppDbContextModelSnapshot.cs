@@ -15,7 +15,7 @@ namespace TruckYard.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.3");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
                 {
@@ -182,6 +182,12 @@ namespace TruckYard.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("EstimatedFromHistory")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ExpectedReturnAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Origin")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -231,6 +237,35 @@ namespace TruckYard.Migrations
                         .IsUnique();
 
                     b.ToTable("Trucks");
+                });
+
+            modelBuilder.Entity("TruckYard.Models.YardInterval", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TruckId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndedAt");
+
+                    b.HasIndex("TruckId", "Kind")
+                        .IsUnique()
+                        .HasFilter("EndedAt IS NULL");
+
+                    b.ToTable("Intervals");
                 });
 
             modelBuilder.Entity("TruckYard.Models.YardSettings", b =>
@@ -405,9 +440,20 @@ namespace TruckYard.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TruckYard.Models.YardInterval", b =>
+                {
+                    b.HasOne("TruckYard.Models.Truck", null)
+                        .WithMany("Intervals")
+                        .HasForeignKey("TruckId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TruckYard.Models.Truck", b =>
                 {
                     b.Navigation("Cargos");
+
+                    b.Navigation("Intervals");
 
                     b.Navigation("Movements");
 

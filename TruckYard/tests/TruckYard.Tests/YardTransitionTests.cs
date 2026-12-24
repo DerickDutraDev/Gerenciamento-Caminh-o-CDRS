@@ -78,8 +78,8 @@ public class YardTransitionTests : ApiTest
         var truck = new Truck { Plate = "ABC1234", IsInYard = true, Status = TruckStatus.InTransit, LastUpdate = timestamp };
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
-        db.Trips.Add(new Trip { TruckId = truck.Id, Origin = "CD", Destination = "Loja" });
-        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO Trips (TruckId, Origin, Destination) VALUES ({truck.Id}, 'CD', 'Loja')");
         db.ChangeTracker.Clear();
 
         await db.Database.MigrateAsync();
