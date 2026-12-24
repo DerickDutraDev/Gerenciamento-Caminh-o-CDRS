@@ -34,7 +34,7 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 | --- | --- |
 | Gestor | Consulta a frota, o histórico de viagens, as cargas e os documentos pelo painel. |
 | Operador | Também cadastra e edita caminhões, registra movimentações, planeja viagens e inclui cargas e notas. |
-| Administrador | Também remove caminhões sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade e gerencia os usuários. |
+| Administrador | Também remove caminhões sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários e consulta a auditoria. |
 
 Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
 
@@ -59,6 +59,18 @@ Ao planejar uma viagem, informe o retorno previsto ou deixe o campo vazio. Na sa
 O **Painel** destaca as viagens que passaram da previsão e ainda não retornaram. Clique no aviso para consultar a viagem. A lista é atualizada a cada 30 segundos enquanto a tela está ativa.
 
 Em **Relatórios**, escolha as datas inicial e final ou os atalhos de hoje, 7 e 30 dias. As datas incluem os dois dias no fuso do navegador. Entradas e saídas contam na data do movimento. As médias incluem a duração inteira de cada permanência e carregamento encerrado no período. Atrasos comparam o retorno efetivo à última previsão registrada. O CSV traz os resultados por placa com durações em segundos.
+
+## Auditoria da operação
+
+Em **Auditoria**, o administrador pode filtrar por placa atual ou anterior, responsável, número da viagem e período. Abra um evento para conferir o horário, os valores anteriores e novos e a justificativa, quando houver. O atalho nos detalhes de um caminhão acompanha o veículo pelo identificador, inclusive após uma mudança de placa.
+
+A aplicação registra alterações de cadastro, situação, movimentações, viagens, previsões, cargas, documentos, contas e unidade. O responsável vem da sessão. A auditoria registra a troca de senha sem guardar seu conteúdo. O registro e a alteração de dados usam a mesma transação. O histórico começa na instalação desta versão.
+
+![Consulta de auditoria por responsável com as alterações de uma viagem e o motivo do atraso](docs/auditoria.png)
+
+- **Atrasos** exigem um motivo ao registrar o retorno ou reagendar uma previsão já vencida depois da saída.
+- **Cancelamentos** estão disponíveis antes da partida. Abra a placa, escolha **Cancelar viagem** e informe o motivo. O veículo permanece no pátio e pode receber uma nova rota. As cargas e notas continuam na viagem cancelada, que fica disponível no painel e não entra na contagem de retornos.
+- Os motivos ficam na auditoria restrita ao administrador. Operadores e gestores podem consultar o estado da viagem no painel.
 
 ## Testes e entrega
 
