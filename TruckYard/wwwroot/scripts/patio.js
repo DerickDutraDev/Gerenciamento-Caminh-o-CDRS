@@ -162,7 +162,7 @@ async function submit(action, message) {
     } catch (error) {
         byId('error').textContent = error.message;
         const reason = content.querySelector('.delay-reason');
-        if (reason?.hidden && error.message.includes('motivo do atraso')) {
+        if (reason?.hidden && error.code === 'delay_reason') {
             reason.hidden = false;
             reason.firstElementChild.disabled = false;
             reason.firstElementChild.required = true;

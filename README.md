@@ -86,7 +86,19 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 - **Cancelamentos** estão disponíveis antes da partida. Abra a placa, escolha **Cancelar viagem** e informe o motivo. O veículo permanece no pátio e pode receber uma nova rota. As cargas e notas continuam na viagem cancelada, que fica disponível no painel e não entra na contagem de retornos.
 - Os motivos ficam na auditoria restrita ao administrador. Operadores e gestores podem consultar o estado da viagem no painel.
 
+## Organização da aplicação
+
+Os controllers recebem as requisições, aplicam as políticas de acesso e fazem as consultas de leitura. Em [Services](TruckYard/Services), as operações de frota coordenam a transação do EF Core e chamam as regras de [Truck](TruckYard/Models/Truck.cs), [Trip](TruckYard/Models/Trip.cs) e [FleetService](TruckYard/Models/FleetService.cs). A edição de situação e o registro de movimentos passam pelo mesmo serviço. Se a gravação falhar, os dados da operação e os eventos de auditoria são revertidos juntos.
+
+A API responde a erros com `application/problem+json`. O campo `status` corresponde ao código HTTP, `detail` traz a mensagem para o usuário e `traceId` identifica a requisição. A interface usa `code` para decidir quando solicitar o motivo do atraso (`delay_reason`). Erros de validação do modelo também incluem `errors` por campo.
+
 ## Testes e entrega
+
+A CI trata os avisos das regras recomendadas do .NET 10 como erros e verifica a sintaxe dos módulos JavaScript. Para executar a análise de C# com Docker, use o comando abaixo.
+
+```sh
+docker build --target analysis --output type=cacheonly .
+```
 
 ```sh
 docker build --target tests .
@@ -117,6 +129,22 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
     }
 }
 ```
+
+### Teste de interface
+
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida e acompanha a viagem até o retorno e a consulta do histórico. Ao terminar, remove a instância de teste e seus volumes.
+
+Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
+
+```sh
+python -m pip install -r scripts/requirements-ui.txt
+python -m playwright install chromium
+python scripts/test_ui.py
+```
+
+No Windows com o Microsoft Edge instalado, é possível dispensar o download do Chromium definindo `$env:PLAYWRIGHT_CHANNEL = "msedge"` no PowerShell antes do teste.
+
+### Entrega
 
 O [fluxo do GitHub Actions](.github/workflows/truckyard.yml) valida pull requests, pushes na main e tags de versão. Uma tag como `v1.0.0` também publica a imagem validada pelo fluxo em `ghcr.io/derickdutradev/truckyard:v1.0.0`. A implantação pública depende da escolha de hospedagem e armazenamento persistente.
 

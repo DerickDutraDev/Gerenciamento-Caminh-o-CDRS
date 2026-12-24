@@ -72,20 +72,21 @@ async function yardRequest(url, options = {}) {
         location.replace('/login.html');
         throw new Error('Sua sessão expirou.');
     }
+    if (!response.ok) {
+        const problem = await response.json().catch(() => null);
+        const error = new Error(problem?.detail || 'Não foi possível concluir a operação. Tente novamente.');
+        error.code = problem?.code;
+        throw error;
+    }
     return response;
 }
 
 async function sendJson(url, method, data) {
-    const response = await yardRequest(url, {
+    return yardRequest(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
     });
-    if (!response.ok) {
-        const message = response.headers.get('content-type')?.includes('text/plain') && await response.text();
-        throw new Error(message || 'Não foi possível salvar. Atualize a página e confira os dados.');
-    }
-    return response;
 }
 
 function passwordDialog(user) {
@@ -142,7 +143,6 @@ function showToast(message, type = 'success') {
 
 async function readJson(url) {
     const response = await yardRequest(url);
-    if (!response.ok) throw new Error('Falha ao consultar os dados. Tente atualizar.');
     return response.json();
 }
 

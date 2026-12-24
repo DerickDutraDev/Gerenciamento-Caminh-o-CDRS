@@ -20,7 +20,7 @@ public class Truck
 
     public TruckStatus Status { get; set; } = TruckStatus.Available;
 
-    public bool IsInYard { get; set; } = false;
+    public bool IsInYard { get; set; }
 
     public DateTime? LastUpdate { get; set; }
 
@@ -105,6 +105,15 @@ public class Truck
         else Finish(ActivityKind.Yard, timestamp);
         SetStatus(IsInYard ? TruckStatus.InYard : TruckStatus.InTransit, timestamp);
         return new Movement { TruckId = Id, Type = type, Timestamp = timestamp, Notes = notes };
+    }
+
+    public string? StateConflict(int? expectedDriverId, string? expectedStatus)
+    {
+        if (expectedDriverId.HasValue && expectedDriverId != (DriverId ?? 0))
+            return "O motorista mudou. Atualize a lista antes de continuar.";
+        if (expectedStatus != null && expectedStatus != Status.ToString())
+            return "A situação mudou. Atualize a lista antes de continuar.";
+        return null;
     }
 
     public string? StatusConflict(TruckStatus next, bool inside)

@@ -25,7 +25,7 @@ public static class AccountSecurity
         "InvalidUserName" => "Use um usuário sem espaços ou acentos.",
         "PasswordMismatch" => "Senha atual incorreta.",
         "ConcurrencyFailure" => "A conta foi alterada. Atualize a página e tente novamente.",
-        var code when code.StartsWith("Password") => "Use pelo menos 12 caracteres com maiúsculas, minúsculas e números.",
+        var code when code.StartsWith("Password", StringComparison.Ordinal) => "Use pelo menos 12 caracteres com maiúsculas, minúsculas e números.",
         _ => "Não foi possível salvar a conta. Atualize a página e tente novamente."
     };
 

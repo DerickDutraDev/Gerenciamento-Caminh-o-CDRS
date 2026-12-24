@@ -4,6 +4,7 @@ using TruckYard.Controllers;
 using TruckYard.Data;
 using TruckYard.Dtos;
 using TruckYard.Models;
+using TruckYard.Services;
 
 namespace TruckYard.Tests;
 
@@ -27,10 +28,10 @@ public class YardPersistenceTests : IDisposable
         var truck = new Truck { Plate = "ABC-1234", Driver = new Driver { Name = "Ana", LicenseExpiresOn = Driver.Today }, IsInYard = true };
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
-        var trips = new TripsController(db);
-        var movements = new MovementsController(db);
-        var cargo = new CargoController(db);
-        var route = new TripsController.Plan(" Campinas ", " Santos ");
+        var trips = new TripsController(db, new TripService(db));
+        var movements = new MovementsController(db, new TruckService(db));
+        var cargo = new CargoController(db, new CargoService(db));
+        var route = new Plan(" Campinas ", " Santos ");
         var created = Assert.IsType<OkObjectResult>(await trips.Create(truck.Id, route));
         var first = Assert.IsType<Trip>(created.Value);
         Assert.Equal("Campinas", first.Origin);
@@ -72,20 +73,50 @@ public class YardPersistenceTests : IDisposable
         db.Trips.Add(trip);
         await db.SaveChangesAsync();
 
-        var movements = new MovementsController(db);
+        var movements = new MovementsController(db, new TruckService(db));
         var entry = new RegisterMovementDto { TruckId = truck.Id, ExpectedTripId = 0 };
         Assert.IsType<ConflictObjectResult>(await movements.RegisterEntry(entry));
         entry.ExpectedTripId = trip.Id;
         entry.ExpectedStatus = "Available";
         Assert.IsType<ConflictObjectResult>(await movements.RegisterEntry(entry));
         var cargo = new CargoCreateDto { TruckId = truck.Id, ExpectedTripId = 0, Description = "Caixas", WeightKg = 50 };
-        Assert.IsType<ConflictObjectResult>(await new CargoController(db).AddCargo(cargo));
+        Assert.IsType<ConflictObjectResult>(await new CargoController(db, new CargoService(db)).AddCargo(cargo));
 
         db.ChangeTracker.Clear();
         Assert.Empty(db.Cargos);
         Assert.Empty(db.Movements);
         Assert.Null((await db.Trips.SingleAsync()).CompletedAt);
         Assert.False((await db.Trucks.SingleAsync()).IsInYard);
+    }
+
+    [Theory]
+    [InlineData(0, "Loading", true)]
+    [InlineData(42, "InYard", true)]
+    [InlineData(42, "Loading", false)]
+    [InlineData(null, null, false)]
+    public void StateChecksRejectOnlyStaleValues(int? driverId, string? status, bool conflict)
+    {
+        var truck = new Truck { DriverId = 42, Status = TruckStatus.Loading };
+        Assert.Equal(conflict, truck.StateConflict(driverId, status) != null);
+    }
+
+    [Fact]
+    public async Task RejectedDepartureDoesNotLeavePendingDriverChanges()
+    {
+        var truck = new Truck { Plate = "ABC1234", Status = TruckStatus.InYard, IsInYard = true };
+        db.Add(truck);
+        await db.SaveChangesAsync();
+        var service = new TruckService(db);
+        var result = await service.Update(truck.Id, new TruckUpdateDto { DriverName = "Ana", Status = "InTransit" });
+
+        Assert.Equal(FailureKind.Conflict, result.Failure?.Kind);
+        Assert.False(db.ChangeTracker.HasChanges());
+        var retry = await service.Update(truck.Id, new TruckUpdateDto { Model = "Volvo" });
+        Assert.Null(retry.Failure);
+        db.ChangeTracker.Clear();
+        Assert.Empty(db.Drivers);
+        Assert.Empty(db.Movements);
+        Assert.True((await db.Trucks.SingleAsync()).IsInYard);
     }
 
     [Fact]
@@ -102,7 +133,7 @@ public class YardPersistenceTests : IDisposable
             CREATE TRIGGER reject_movement BEFORE INSERT ON Movements
             BEGIN SELECT RAISE(ABORT, 'movement rejected'); END;
             """);
-        var controller = new MovementsController(db);
+        var controller = new MovementsController(db, new TruckService(db));
         await Assert.ThrowsAsync<DbUpdateException>(() =>
             controller.RegisterExit(new RegisterMovementDto { TruckId = truck.Id }));
         db.ChangeTracker.Clear();

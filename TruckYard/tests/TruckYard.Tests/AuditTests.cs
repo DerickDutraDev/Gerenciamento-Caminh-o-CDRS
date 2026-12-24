@@ -40,6 +40,8 @@ public class AuditTests : ApiTest
         Assert.Equal(3, records.Length);
         Assert.Equal(3, (await Audit("?plate=XYZ")).Length);
         Assert.Empty(await Audit("?actor=forjado"));
+        Assert.Empty(await Audit("?plate=%25"));
+        Assert.Empty(await Audit("?actor=_"));
         Assert.All(records, row => Assert.Equal(id, row.GetProperty("truckId").GetInt32()));
         Assert.Equal("Caminhão removido", Action(records[0]));
         var change = records[1].GetProperty("changes").GetProperty("Plate");

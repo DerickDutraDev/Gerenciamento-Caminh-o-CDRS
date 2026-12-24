@@ -4,6 +4,7 @@ using TruckYard.Controllers;
 using TruckYard.Data;
 using TruckYard.Dtos;
 using TruckYard.Models;
+using TruckYard.Services;
 using Xunit;
 
 namespace TruckYard.Tests;
@@ -29,7 +30,7 @@ public class TrucksControllerTests
         dbContext.Trucks.Add(new Truck { Id = 2, Plate = "XYZ-5678", Model = "Scania", IsInYard = false });
         await dbContext.SaveChangesAsync();
 
-        var controller = new TrucksController(dbContext);
+        var controller = new TrucksController(dbContext, new TruckService(dbContext));
 
         var result = await controller.GetAll();
 
@@ -42,7 +43,7 @@ public class TrucksControllerTests
     public async Task AddTruck_ReturnsOkResult_WhenTruckIsCreated()
     {
         using var dbContext = GetDatabaseContext();
-        var controller = new TrucksController(dbContext);
+        var controller = new TrucksController(dbContext, new TruckService(dbContext));
         var newTruck = new TruckCreateDto
         {
             Plate = "TEST-9999",
@@ -68,7 +69,7 @@ public class TrucksControllerTests
         dbContext.Trucks.Add(new Truck { Id = 2, Plate = "OUT-YARD", IsInYard = false });
         await dbContext.SaveChangesAsync();
 
-        var controller = new TrucksController(dbContext);
+        var controller = new TrucksController(dbContext, new TruckService(dbContext));
 
         var result = await controller.GetYard();
 
@@ -94,7 +95,7 @@ public class TrucksControllerTests
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 
-        var controller = new TrucksController(db);
+        var controller = new TrucksController(db, new TruckService(db));
         var all = Assert.IsType<OkObjectResult>(await controller.GetAll());
         var yard = Assert.IsType<OkObjectResult>(await controller.GetYard());
         var details = Assert.IsType<OkObjectResult>(await controller.GetById(truck.Id));
@@ -129,7 +130,7 @@ public class TrucksControllerTests
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
 
-        var result = await new TrucksController(db).Update(truck.Id, new TruckUpdateDto { DriverName = "João" });
+        var result = await new TrucksController(db, new TruckService(db)).Update(truck.Id, new TruckUpdateDto { DriverName = "João" });
 
         Assert.IsType<OkObjectResult>(result);
         await db.Entry(truck).ReloadAsync();
@@ -150,7 +151,7 @@ public class TrucksControllerTests
         var truck = new Truck { Plate = "ABC-1234" };
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
-        var controller = new TrucksController(db);
+        var controller = new TrucksController(db, new TruckService(db));
 
         var create = await controller.AddTruck(new TruckCreateDto { Plate = "ABC-5678", Status = status });
         var update = await controller.Update(truck.Id, new TruckUpdateDto { Plate = "ABC-0000", Status = status });

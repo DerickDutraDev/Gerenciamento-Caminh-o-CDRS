@@ -1,0 +1,173 @@
+using Microsoft.EntityFrameworkCore;
+using TruckYard.Data;
+using TruckYard.Dtos;
+using TruckYard.Models;
+using static TruckYard.Services.Failure;
+
+namespace TruckYard.Services;
+
+public sealed class TruckService(AppDbContext db)
+{
+    public Task<Operation<Truck>> Create(TruckCreateDto dto) => db.ExecuteAsync<Truck>(async () =>
+    {
+        if (!Truck.TryParseStatus(dto.Status, out var status))
+            return InvalidStatus();
+
+        if (status == TruckStatus.Maintenance) return Conflict("Cadastre o caminhão e abra uma manutenção.");
+        if (await db.Trucks.AnyAsync(t => t.Plate == dto.Plate)) return Conflict("Placa já cadastrada.");
+
+        var truck = new Truck
+        {
+            Plate = dto.Plate,
+            Model = dto.Model,
+            Status = status,
+            IsInYard = Truck.PresenceFor(status, dto.IsInYard),
+            LastUpdate = DateTime.UtcNow
+        };
+
+        if (await AssignDriver(truck, dto.DriverId, dto.DriverName) is string error) return Conflict(error);
+        if (status == TruckStatus.InTransit && truck.DepartureConflict(Driver.Today) is string blocked)
+            return Conflict(blocked);
+        truck.StartTracking(truck.LastUpdate.Value);
+        db.Trucks.Add(truck);
+        return truck;
+    });
+
+    public Task<Operation<Truck>> Update(int id, TruckUpdateDto dto) => db.ExecuteAsync<Truck>(async () =>
+    {
+        var truck = await db.TruckForOperationAsync(id);
+        if (truck == null) return Missing();
+        if (truck.StateConflict(dto.ExpectedDriverId, dto.ExpectedStatus) is string stale)
+            return Conflict(stale);
+
+        var status = truck.Status;
+        if (dto.Status != null && !Truck.TryParseStatus(dto.Status, out status))
+            return InvalidStatus();
+        if (dto.Status == null && dto.IsInYard.HasValue && dto.IsInYard != truck.IsInYard)
+            status = dto.IsInYard.Value ? TruckStatus.InYard : TruckStatus.InTransit;
+
+        if (dto.Plate != null && await db.Trucks.AnyAsync(t => t.Id != id && t.Plate == dto.Plate))
+            return Conflict("Placa já cadastrada.");
+
+        var inside = Truck.PresenceFor(status, dto.IsInYard ?? truck.IsInYard);
+        if (truck.StatusConflict(status, inside) is string conflict) return Conflict(conflict);
+        if (await AssignDriver(truck, dto.DriverId, dto.DriverName) is string assignmentError)
+            return Conflict(assignmentError);
+        if (truck.IsInYard && !inside) status = TruckStatus.InTransit;
+        var trip = await db.OpenTripsFor(id).SingleOrDefaultAsync();
+        var now = DateTime.UtcNow;
+        var departing = status == TruckStatus.InTransit && truck.Status != TruckStatus.InTransit;
+        var entering = inside && !truck.IsInYard;
+        if (departing || entering)
+        {
+            var type = inside ? MovementType.Entry : MovementType.Exit;
+            if (CheckMovement(truck, trip, type, now, dto.DelayReason) is Failure failure) return failure;
+        }
+
+        var movement = truck.ChangeStatus(status, dto.IsInYard, now, trip);
+        if (movement != null) await RecordMovementAsync(movement, trip);
+        truck.Plate = dto.Plate ?? truck.Plate;
+        truck.Model = dto.Model ?? truck.Model;
+        return truck;
+    });
+
+    public Task<Operation<Movement>> Register(RegisterMovementDto dto, MovementType type) => db.ExecuteAsync<Movement>(async () =>
+    {
+        var truck = await db.TruckForOperationAsync(dto.TruckId);
+        if (truck == null) return Missing();
+
+        if (truck.StateConflict(dto.ExpectedDriverId, dto.ExpectedStatus) is string stale)
+            return Conflict(stale);
+
+        var trip = await db.OpenTripsFor(dto.TruckId).SingleOrDefaultAsync();
+        if (dto.ExpectedTripId.HasValue && dto.ExpectedTripId != (trip?.Id ?? 0))
+            return Conflict("A viagem mudou. Confira o destino antes de confirmar.");
+
+        var now = DateTime.UtcNow;
+        if (CheckMovement(truck, trip, type, now, dto.DelayReason) is Failure failure) return failure;
+
+        var movement = truck.RegisterMovement(type, now, dto.Notes, trip);
+        if (movement == null)
+            return Conflict(type == MovementType.Entry
+                ? "O caminhão já está no pátio."
+                : "O caminhão já está fora do pátio.");
+
+        await RecordMovementAsync(movement, trip);
+        return movement;
+    });
+
+    public Task<Operation<Truck>> Delete(int id) => db.ExecuteAsync<Truck>(async () =>
+    {
+        var truck = await db.Trucks.FindAsync(id);
+        if (truck == null) return Missing();
+
+        if (await db.Movements.AnyAsync(m => m.TruckId == id))
+            return Conflict("O caminhão possui histórico de movimentações.");
+
+        if (await db.Trips.AnyAsync(trip => trip.TruckId == id))
+            return Conflict("O caminhão possui histórico de viagens.");
+
+        if (truck.Status == TruckStatus.InTransit || await db.Maintenance.AnyAsync(m => m.TruckId == id))
+            return Conflict("Não é possível remover um caminhão em trânsito ou com histórico de manutenção.");
+        db.Trucks.Remove(truck);
+        return truck;
+    });
+
+    private async Task<string?> AssignDriver(Truck truck, int? id, string? legacyName)
+    {
+        if (id == null && (legacyName == null || legacyName.Trim() == truck.DriverName)) return null;
+        if (id == truck.DriverId && id.HasValue) return null;
+        if (truck.Id != 0 && truck.Status == TruckStatus.InTransit)
+            return "Aguarde o retorno antes de trocar o motorista.";
+
+        Driver? driver = null;
+        if (id is not null and not 0)
+        {
+            driver = await db.Drivers.FindAsync(id);
+            if (driver == null) return "Motorista não encontrado.";
+            if (await db.Trucks.AnyAsync(t => t.Id != truck.Id && t.DriverId == id))
+                return "O motorista já está vinculado a outro caminhão.";
+        }
+        else if (id == null && !string.IsNullOrWhiteSpace(legacyName))
+        {
+            if (truck.DriverId != null) return "Altere o motorista pelo cadastro de motoristas.";
+            driver = new Driver { Name = legacyName.Trim() };
+            db.Drivers.Add(driver);
+            await db.SaveChangesAsync();
+        }
+
+        truck.Driver = driver;
+        truck.DriverId = driver?.Id;
+        truck.DriverName = driver?.Name ?? "";
+        return null;
+    }
+
+    private static Failure InvalidStatus() =>
+        Invalid($"Status inválido. Valores permitidos: {string.Join(", ", Enum.GetNames<TruckStatus>())}");
+
+    private static Failure? CheckMovement(Truck truck, Trip? trip, MovementType type, DateTime now, string? reason)
+    {
+        if (truck.Status == TruckStatus.Maintenance)
+            return Conflict("Conclua a manutenção antes de movimentar o caminhão.");
+        if (type == MovementType.Exit && truck.DepartureConflict(Driver.Today) is string blocked)
+            return Conflict(blocked);
+        if (type == MovementType.Entry && trip?.ExplainDelay(now, reason) is string error)
+            return Invalid(error, "delay_reason");
+        return null;
+    }
+
+    private async Task RecordMovementAsync(Movement movement, Trip? trip)
+    {
+        db.Movements.Add(movement);
+        if (movement.Type != MovementType.Exit || trip == null || trip.ExpectedReturnAt.HasValue) return;
+
+        var previous = await db.Trips
+            .Where(t => t.Origin == trip.Origin && t.Destination == trip.Destination &&
+                t.CompletedAt > t.DepartedAt && db.Movements.Any(m => m.TruckId == t.TruckId &&
+                    m.Type == MovementType.Exit && m.Timestamp == t.DepartedAt))
+            .OrderByDescending(t => t.CompletedAt).Take(10)
+            .Select(t => new { t.DepartedAt, t.CompletedAt })
+            .ToListAsync();
+        trip.EstimateReturn(previous.Select(t => t.CompletedAt!.Value - t.DepartedAt!.Value));
+    }
+}

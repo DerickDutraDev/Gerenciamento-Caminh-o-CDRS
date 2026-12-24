@@ -180,8 +180,7 @@ async function selectTruck(truck, preferredTrip, silent = false) {
             button.disabled = true;
             button.textContent = 'Enviando…';
             try {
-                const response = await yardRequest(url, {method: 'POST', body: data});
-                if (!response.ok) throw new Error(await response.text());
+                await yardRequest(url, {method: 'POST', body: data});
                 showToast('NF-e enviada com sucesso');
                 if (version === selectionVersion) await selectTruck(truck, picker.value);
             } catch (error) {
