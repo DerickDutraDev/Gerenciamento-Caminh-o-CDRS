@@ -3,6 +3,10 @@ WORKDIR /src
 COPY TruckYard/ .
 RUN dotnet publish TruckYard.csproj -c Release -o /out
 
+FROM build AS analysis
+RUN dotnet build TruckYard.csproj -c Release --no-restore -t:Rebuild \
+    -p:AnalysisLevel=10.0-recommended -warnaserror
+
 FROM build AS tests
 RUN dotnet test tests/TruckYard.Tests/TruckYard.Tests.csproj -c Release \
     --collect:"XPlat Code Coverage" --results-directory /results \

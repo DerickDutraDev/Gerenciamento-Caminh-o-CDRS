@@ -9,6 +9,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Analisar código C# e verificar sintaxe do JavaScript
+        run: |
+          docker build --target analysis --output type=cacheonly .
+          for file in TruckYard/wwwroot/scripts/*.js; do
+            node --input-type=module --check < "$file"
+          done
       - name: Executar xUnit e gerar cobertura
         run: docker build --target coverage --output type=local,dest=coverage .
       - name: Resumir cobertura
@@ -20,7 +26,17 @@ jobs:
           path: coverage/
           if-no-files-found: error
       - run: docker compose up --build -d
-      - run: pwsh -File scripts/Test-Integration.ps1
+      - name: Validar integração da API
+        run: pwsh -File scripts/Test-Integration.ps1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Preparar Playwright
+        run: |
+          python -m pip install -r scripts/requirements-ui.txt
+          python -m playwright install --with-deps chromium
+      - name: Validar saída e retorno no Chromium
+        run: python scripts/test_ui.py
       - if: startsWith(github.ref, 'refs/tags/v')
         run: |
           docker tag "$(docker compose images -q web)" truckyard:validated
