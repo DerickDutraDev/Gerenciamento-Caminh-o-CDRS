@@ -4,7 +4,7 @@
 
 Aplicação de portaria para registrar entradas e saídas pela placa, consultar o pátio e acompanhar cargas e documentos de cada veículo. A interface usa HTML e JavaScript, a API usa ASP.NET Core 10 e o banco é SQLite.
 
-![Painel com um caminhão no pátio, detalhes da carga e histórico das movimentações de dois veículos de demonstração](docs/historico.png)
+![Pátio com veículos em carga, em descarga e com viagem planejada](docs/patio.png)
 
 ## Executar com Docker
 
@@ -36,19 +36,19 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 | Operador | Também cadastra e edita caminhões, registra movimentações, planeja viagens e inclui cargas e notas. |
 | Administrador | Também remove caminhões sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade e gerencia os usuários. |
 
-Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no topo da tela.
+Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
 
 A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token` no cabeçalho `X-CSRF-TOKEN` das operações de escrita, mantendo os cookies. Depois de entrar com `POST /api/session/login` (campos `username` e `password`), consulte a sessão de novo para obter o token autenticado. O painel e o Swagger fazem isso automaticamente.
 
 ## Demonstração
 
-1. Cadastre a placa DEMO-01, o modelo e o motorista com a situação Disponível.
-2. Selecione DEMO-01 e registre a entrada. O veículo aparece no pátio.
-3. Abra os detalhes, planeje uma viagem de Campinas a Santos e adicione uma carga. No dashboard, selecione o veículo e anexe um documento de exemplo.
-4. Volte ao pátio, selecione a placa e registre a saída. Confirme o destino e confira a última movimentação no painel. Ao retornar, registre a entrada para concluir a viagem.
-5. No painel, escolha **Toda a frota**, busque a placa e selecione a viagem para consultar a carga e baixar a nota. A opção **Sem viagem vinculada** reúne registros do veículo feitos fora de uma viagem.
+1. Em **Novo caminhão**, cadastre a placa DEMO-01, modelo e motorista. Mantenha a situação inicial **Fora do pátio**.
+2. Em **Frota**, clique em **Entrada** ao lado da placa e confirme. Em **Pátio**, clique na placa e escolha **Carregar**.
+3. Clique em **Planejar viagem** e informe Campinas como origem e Santos como destino. Abra a placa novamente para **Adicionar carga**. Em **Cargas e documentos**, anexe uma nota de exemplo.
+4. No **Pátio**, clique em **Iniciar viagem** e confira motorista e destino. Ao confirmar a saída, o caminhão deixa o pátio e aparece em **Em trânsito**.
+5. Quando o veículo voltar, use **Retorno** e confirme. No **Painel**, busque a placa e selecione a viagem concluída para consultar horários, cargas e notas.
 
-Antes, o operador precisava informar o ID para registrar a entrada. Agora escolhe a placa e vê a ação disponível. A API também valida a presença do veículo e grava o movimento e o novo estado na mesma transação.
+![Painel com a distribuição da frota, últimas movimentações e consulta de viagens por placa](docs/historico.png)
 
 ## Testes e entrega
 
@@ -86,4 +86,12 @@ O GitHub Actions executa os testes em pull requests e pushes na main. Uma tag co
 
 ## Viagens
 
-Nos detalhes do caminhão no pátio, informe origem e destino para planejar uma viagem. Cada caminhão pode ter uma viagem aberta. A confirmação de saída mostra o destino e registra a partida. A próxima entrada conclui a viagem e libera o caminhão para outra. Cargas e notas adicionadas durante uma viagem aberta ficam vinculadas a ela. Registros anteriores continuam associados ao veículo.
+Cada caminhão pode ter uma viagem aberta. Planejar a rota mantém o veículo no pátio. A saída confirmada registra a partida e muda a situação para **Em trânsito** na mesma transação. A próxima entrada conclui a viagem. O total no pátio inclui os veículos em carga e descarga.
+
+A tela confere se a viagem ainda é a mesma ao enviar uma movimentação, carga ou nota. Se outro operador mudou a viagem, a API recusa a operação. Registros feitos sem viagem aberta ficam em **Sem viagem vinculada**.
+
+Ao atualizar uma instalação antiga, a migração corrige a presença de caminhões com situação incompatível. Para uma viagem aberta sem partida de um caminhão já em trânsito, usa a última atualização do veículo como horário estimado, quando disponível. A migração preserva o histórico de movimentações.
+
+## Créditos
+
+A tela de entrada usa uma [fotografia de Quintin Gellar](https://www.pexels.com/photo/white-volvo-semi-truck-on-side-of-road-2199293/). Os arquivos de [Manrope](TruckYard/wwwroot/assets/manrope-LICENSE.txt) e [Bootstrap Icons](TruckYard/wwwroot/assets/icons-LICENSE.txt) são servidos localmente.
