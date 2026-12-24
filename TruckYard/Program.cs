@@ -62,6 +62,8 @@ app.MapGet("/", (HttpContext context) =>
     Results.Redirect(context.User.IsInRole(Roles.Manager) ? "/dashboard.html" : "/patio.html")).RequireAuthorization();
 app.MapGet("/patio.html", () => Page("patio.html")).RequireAuthorization("Operate");
 app.MapGet("/dashboard.html", () => Page("dashboard.html")).RequireAuthorization();
+app.MapGet("/motoristas.html", () => Page("gestao.html")).RequireAuthorization();
+app.MapGet("/manutencao.html", () => Page("gestao.html")).RequireAuthorization();
 app.MapGet("/relatorios.html", () => Page("relatorios.html")).RequireAuthorization();
 app.MapGet("/auditoria.html", () => Page("auditoria.html")).RequireAuthorization("Admin");
 app.MapGet("/admin.html", () => Page("admin.html")).RequireAuthorization("Admin");

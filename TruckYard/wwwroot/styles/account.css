@@ -11,6 +11,7 @@
 }
 
 .icon { font: normal 1.2em/1 Icons; display: inline-flex; }
+.icon.person::before { content: "\f4d7"; }
 .icon.history::before { content: "\f292"; }
 .report::before { content: "\f38b"; }
 .truck::before { content: "\f5ea"; }
@@ -263,4 +264,12 @@ dialog form > button { margin-top: 6px; }
     .metric i { width: 31px; height: 34px; font-size: 17px; }
     .metric small { font-size: 11px; }
     input, select { font-size: 16px; }
+}
+
+@media (min-width: 1011px) and (max-height: 810px) {
+    #account { padding-block: 18px 10px; }
+    .navlinks, .profile { gap: 3px; padding-top: 12px; }
+    #account .navlinks a, .profile button { padding-block: 9px; }
+    .site { padding-block: 11px 17px; }
+    .identity { padding-bottom: 4px; }
 }
