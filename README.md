@@ -50,6 +50,16 @@ A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token
 
 ![Painel com a distribuição da frota, últimas movimentações e consulta de viagens por placa](docs/historico.png)
 
+## Indicadores e previsões
+
+O **Pátio** mostra o tempo desde a entrada e a duração do carregamento em andamento. Cada início de carga abre uma medição. Finalizar a operação, trocar de situação ou confirmar a saída encerra a medição. A migração recupera permanências com base nas entradas e saídas registradas. Cargas antigas sem horário de início ficam fora das médias.
+
+Ao planejar uma viagem, informe o retorno previsto ou deixe o campo vazio. Na saída, o sistema usa a mediana das últimas dez viagens concluídas com a mesma origem e destino, duração positiva e saída confirmada no histórico. Se a rota ainda não tiver dados suficientes para uma medição, a viagem fica sem previsão. Para informar ou ajustar o horário de uma viagem aberta, clique na placa e em **Definir retorno**.
+
+O **Painel** destaca as viagens que passaram da previsão e ainda não retornaram. Clique no aviso para consultar a viagem. A lista é atualizada a cada 30 segundos enquanto a tela está ativa.
+
+Em **Relatórios**, escolha as datas inicial e final ou os atalhos de hoje, 7 e 30 dias. As datas incluem os dois dias no fuso do navegador. Entradas e saídas contam na data do movimento. As médias incluem a duração inteira de cada permanência e carregamento encerrado no período. Atrasos comparam o retorno efetivo à última previsão registrada. O CSV traz os resultados por placa com durações em segundos.
+
 ## Testes e entrega
 
 ```sh
@@ -62,7 +72,7 @@ A suíte xUnit cobre regras de negócio, consultas, transações em SQLite em me
 docker build --target coverage --output type=local,dest=TruckYard/TestResults/coverage .
 ```
 
-No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. O roteiro de integração do Docker Compose roda em uma etapa separada.
+No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. O roteiro de integração do Docker Compose também verifica a abertura e o encerramento das medições, a previsão e os totais do relatório.
 
 O roteiro de integração cria um administrador com senha aleatória e exige uma instância descartável sem contas. Em PowerShell 7, use um projeto Compose separado. O último comando remove apenas os volumes desse teste.
 
@@ -82,7 +92,7 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
 }
 ```
 
-O GitHub Actions executa os testes em pull requests e pushes na main. Uma tag como `v1.0.0` também publica a imagem validada pelo fluxo em `ghcr.io/derickdutradev/truckyard:v1.0.0`. A implantação pública depende da escolha de hospedagem e armazenamento persistente.
+O [fluxo do GitHub Actions](.github/workflows/truckyard.yml) valida pull requests, pushes na main e tags de versão. Uma tag como `v1.0.0` também publica a imagem validada pelo fluxo em `ghcr.io/derickdutradev/truckyard:v1.0.0`. A implantação pública depende da escolha de hospedagem e armazenamento persistente.
 
 ## Viagens
 
