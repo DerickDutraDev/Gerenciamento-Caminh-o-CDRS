@@ -9,6 +9,32 @@ public class Trip
     public DateTime? DepartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
 
+    public DateTime? CancelledAt { get; private set; }
+    internal string? Reason { get; private set; }
+
+    public string? ExplainDelay(DateTime now, string? reason)
+    {
+        if (DepartedAt == null || ExpectedReturnAt == null || ExpectedReturnAt >= now) return null;
+        return SetReason(reason, "Informe o motivo do atraso.");
+    }
+
+    public string? Cancel(DateTime now, string? reason)
+    {
+        if (DepartedAt != null || CompletedAt != null || CancelledAt != null)
+            return "Somente viagens planejadas podem ser canceladas.";
+        var error = SetReason(reason, "Informe o motivo do cancelamento.");
+        if (error == null) CancelledAt = now;
+        return error;
+    }
+
+    private string? SetReason(string? reason, string missing)
+    {
+        if (string.IsNullOrWhiteSpace(reason)) return missing;
+        if (reason.Trim().Length > 500) return "O motivo deve ter até 500 caracteres.";
+        Reason = reason.Trim();
+        return null;
+    }
+
     public DateTime? ExpectedReturnAt { get; set; }
     public bool EstimatedFromHistory { get; set; }
 

@@ -81,6 +81,60 @@ namespace TruckYard.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("TruckYard.Models.AuditEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Account")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Plate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PreviousPlate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TripId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TruckId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAt");
+
+                    b.HasIndex("TripId");
+
+                    b.HasIndex("TruckId");
+
+                    b.ToTable("AuditEvents");
+                });
+
             modelBuilder.Entity("TruckYard.Models.Cargo", b =>
                 {
                     b.Property<int>("Id")
@@ -172,6 +226,9 @@ namespace TruckYard.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("TEXT");
 
@@ -199,7 +256,7 @@ namespace TruckYard.Migrations
 
                     b.HasIndex("TruckId")
                         .IsUnique()
-                        .HasFilter("CompletedAt IS NULL");
+                        .HasFilter("CompletedAt IS NULL AND CancelledAt IS NULL");
 
                     b.ToTable("Trips");
                 });

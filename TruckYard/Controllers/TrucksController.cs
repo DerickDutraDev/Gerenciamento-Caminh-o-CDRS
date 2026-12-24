@@ -37,7 +37,7 @@ public class TrucksController(AppDbContext db) : ControllerBase
                     .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
                 LoadingSince = t.Intervals.Where(i => i.Kind == ActivityKind.Loading && i.EndedAt == null)
                     .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
-                Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null)
+                Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null && trip.CancelledAt == null)
                     .Select(trip => new { trip.Id, trip.Origin, trip.Destination, trip.DepartedAt,
                         trip.ExpectedReturnAt, trip.EstimatedFromHistory })
                     .FirstOrDefault()
@@ -108,7 +108,11 @@ public class TrucksController(AppDbContext db) : ControllerBase
             return Conflict("Placa já cadastrada.");
 
         var trip = await db.OpenTripsFor(id).SingleOrDefaultAsync();
-        var movement = truck.ChangeStatus(status, dto.IsInYard, DateTime.UtcNow, trip);
+        var now = DateTime.UtcNow;
+        if (!truck.IsInYard && Truck.PresenceFor(status, dto.IsInYard ?? truck.IsInYard)
+            && trip?.ExplainDelay(now, dto.DelayReason) is string error)
+            return BadRequest(error);
+        var movement = truck.ChangeStatus(status, dto.IsInYard, now, trip);
         if (movement != null) await db.RecordMovementAsync(movement, trip);
         truck.Plate = dto.Plate ?? truck.Plate;
         truck.Model = dto.Model ?? truck.Model;
@@ -127,6 +131,9 @@ public class TrucksController(AppDbContext db) : ControllerBase
 
         if (await db.Movements.AnyAsync(m => m.TruckId == id))
             return Conflict("O caminhão possui histórico de movimentações.");
+
+        if (await db.Trips.AnyAsync(trip => trip.TruckId == id))
+            return Conflict("O caminhão possui histórico de viagens.");
 
         db.Trucks.Remove(t);
         await db.SaveChangesAsync();

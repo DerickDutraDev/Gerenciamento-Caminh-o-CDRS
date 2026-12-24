@@ -22,6 +22,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddDataProtection()
     .SetApplicationName("TruckYard")
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "data", "keys")));
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddYardSecurity();
 builder.Services.AddSingleton<FirstAccess>();
 
@@ -62,6 +63,7 @@ app.MapGet("/", (HttpContext context) =>
 app.MapGet("/patio.html", () => Page("patio.html")).RequireAuthorization("Operate");
 app.MapGet("/dashboard.html", () => Page("dashboard.html")).RequireAuthorization();
 app.MapGet("/relatorios.html", () => Page("relatorios.html")).RequireAuthorization();
+app.MapGet("/auditoria.html", () => Page("auditoria.html")).RequireAuthorization("Admin");
 app.MapGet("/admin.html", () => Page("admin.html")).RequireAuthorization("Admin");
 app.MapControllers().RequireAuthorization();
 

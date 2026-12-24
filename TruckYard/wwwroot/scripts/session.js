@@ -16,7 +16,8 @@ async function loadSession() {
         ['/patio.html#frota', 'truck', 'Frota'],
         ['/dashboard.html', 'chart', 'Painel'],
         ['/relatorios.html', 'report', 'Relatórios'],
-        ['/admin.html', 'users', 'Administração']
+        ['/admin.html', 'users', 'Administração'],
+        ['/auditoria.html', 'history', 'Auditoria']
     ];
     nav.innerHTML = `
         <a class="brand" href="/"><i class="icon truck"></i>TruckYard</a>
@@ -34,7 +35,7 @@ async function loadSession() {
     const items = nav.querySelector('.navlinks');
     for (const [url, icon, label] of links) {
         if (session.role === 'Gestor' && !['/dashboard.html', '/relatorios.html'].includes(url)) continue;
-        if (url === '/admin.html' && session.role !== 'Administrador') continue;
+        if (['/admin.html', '/auditoria.html'].includes(url) && session.role !== 'Administrador') continue;
         const link = document.createElement('a');
         link.href = url;
         link.innerHTML = `<i class="icon ${icon}"></i>${label}`;

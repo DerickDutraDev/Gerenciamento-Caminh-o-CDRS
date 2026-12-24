@@ -28,29 +28,32 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment) : C
         var fileName = $"{Guid.NewGuid()}_{file.FileName}";
         var fullPath = Path.Combine(folder, fileName);
 
-        var tripId = await db.OpenTripIdAsync(truckId);
-        if (expectedTripId.HasValue && expectedTripId != (tripId ?? 0))
-            return Conflict("A viagem mudou. Atualize o painel antes de enviar o documento.");
         var nfe = new Nfe
         {
             FileName = file.FileName,
             FilePath = fileName,
-            TripId = tripId,
             TruckId = truckId
         };
 
+        var saved = false;
         try
         {
             await using (var stream = new FileStream(fullPath, FileMode.CreateNew))
                 await file.CopyToAsync(stream);
 
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            nfe.TripId = await db.OpenTripIdAsync(truckId);
+            if (expectedTripId.HasValue && expectedTripId != (nfe.TripId ?? 0))
+                return Conflict("A viagem mudou. Atualize o painel antes de enviar o documento.");
+
             db.Nfes.Add(nfe);
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            saved = true;
         }
-        catch
+        finally
         {
-            System.IO.File.Delete(fullPath);
-            throw;
+            if (!saved) System.IO.File.Delete(fullPath);
         }
         var result = new NfeDto
         {

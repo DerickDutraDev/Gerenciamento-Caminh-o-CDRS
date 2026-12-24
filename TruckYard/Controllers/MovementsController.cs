@@ -49,7 +49,10 @@ public class MovementsController(AppDbContext db) : ControllerBase
         if (dto.ExpectedTripId.HasValue && dto.ExpectedTripId != (trip?.Id ?? 0))
             return Conflict("A viagem mudou. Confira o destino antes de confirmar.");
 
-        var movement = truck.RegisterMovement(type, DateTime.UtcNow, dto.Notes, trip);
+        var now = DateTime.UtcNow;
+        if (type == MovementType.Entry && trip?.ExplainDelay(now, dto.DelayReason) is string error)
+            return BadRequest(error);
+        var movement = truck.RegisterMovement(type, now, dto.Notes, trip);
         if (movement == null)
             return Conflict(type == MovementType.Entry
                 ? "O caminhão já está no pátio."

@@ -102,6 +102,7 @@ function renderDocuments(allCargos, trips, files) {
     const dates = [];
     if (trip?.departedAt) dates.push('Saída em ' + localTime(trip.departedAt));
     if (trip?.expectedReturnAt) dates.push(forecastLabel(trip));
+    if (trip?.cancelledAt) dates.push('Cancelamento em ' + localTime(trip.cancelledAt));
     if (trip?.completedAt) dates.push('Retorno em ' + localTime(trip.completedAt));
     $id('dates').textContent = dates.join(' · ');
     const cargos = allCargos.filter(cargo => cargo.tripId === selected);
@@ -122,7 +123,7 @@ function renderDocuments(allCargos, trips, files) {
         $id('nfeArea').append(link);
     }
     const form = $id('truckDetails').querySelector('form');
-    form.hidden = readOnly || selected !== (trips.find(item => !item.completedAt)?.id ?? null);
+    form.hidden = readOnly || selected !== (trips.find(item => !item.completedAt && !item.cancelledAt)?.id ?? null);
     form.reset();
 }
 
@@ -147,7 +148,7 @@ async function selectTruck(truck, preferredTrip, silent = false) {
         if (timing(truck)) panel.querySelector('.meta').textContent += ' · ' + timing(truck);
         const picker = $id('trip');
         for (const trip of trips) {
-            const state = trip.completedAt ? 'Concluída' : trip.departedAt ? 'Em trânsito' : 'Planejada';
+            const state = trip.cancelledAt ? 'Cancelada' : trip.completedAt ? 'Concluída' : trip.departedAt ? 'Em trânsito' : 'Planejada';
             const route = trip.origin + ' → ' + trip.destination;
             picker.add(new Option(route + ' · ' + state + ' #' + trip.id, trip.id));
         }
