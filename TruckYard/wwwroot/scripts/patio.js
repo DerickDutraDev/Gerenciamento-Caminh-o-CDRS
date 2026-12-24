@@ -155,6 +155,13 @@ async function submit(action, message) {
         showToast(message);
     } catch (error) {
         byId('error').textContent = error.message;
+        const reason = content.querySelector('.delay-reason');
+        if (reason?.hidden && error.message.includes('motivo do atraso')) {
+            reason.hidden = false;
+            reason.firstElementChild.disabled = false;
+            reason.firstElementChild.required = true;
+            reason.firstElementChild.focus();
+        }
         await refresh();
     } finally {
         dialog.removeAttribute('aria-busy');
@@ -214,14 +221,50 @@ function plan(truck) {
         'Viagem planejada. Confirme a saída quando o caminhão partir.');
 }
 
+function cancelTrip(truck) {
+    const editor = form('Cancelar viagem · ' + truck.plate, `
+        <p></p>
+        <label>Motivo do cancelamento<input name="reason" required maxlength="500"></label>
+        <small>O caminhão fica no pátio. As cargas e notas permanecem no histórico desta viagem.</small>`,
+        'Confirmar cancelamento', data => sendJson('/api/trucks/' + truck.id + '/trips/' + truck.trip.id + '/cancel', 'POST', data),
+        'Viagem cancelada. Você já pode planejar outra rota.');
+    editor.querySelector('p').textContent = truck.trip.origin + ' → ' + truck.trip.destination;
+}
+
+let delayTimer;
+dialog.addEventListener('close', () => clearTimeout(delayTimer));
+
+function delayField(editor, truck) {
+    clearTimeout(delayTimer);
+    let label = editor.querySelector('.delay-reason');
+    if (!label) {
+        label = document.createElement('label');
+        label.className = 'delay-reason';
+        label.innerHTML = 'Motivo do atraso<input name="delayReason" maxlength="500">';
+        editor.querySelector('button').before(label);
+    }
+    const late = Boolean(overdue(truck?.trip));
+    label.hidden = !late;
+    editor.elements.delayReason.disabled = !late;
+    editor.elements.delayReason.required = late;
+    editor.elements.delayReason.value = '';
+    if (!late && truck?.trip?.departedAt && truck.trip.expectedReturnAt) {
+        const remaining = asDate(truck.trip.expectedReturnAt) - Date.now();
+        delayTimer = setTimeout(() => {
+            if (editor.isConnected && dialog.open) delayField(editor, truck);
+        }, Math.min(remaining + 100, 2147483647));
+    }
+}
+
 function forecast(truck) {
     const url = '/api/trucks/' + truck.id + '/trips/' + truck.trip.id + '/forecast';
     const editor = form('Previsão de retorno · ' + truck.plate,
         '<small></small><label>Novo horário<input type="datetime-local" name="expectedReturnAt" required></label>',
         'Salvar previsão', data => sendJson(url, 'PUT', {
-            expectedReturnAt: new Date(data.expectedReturnAt).toISOString()
+            expectedReturnAt: new Date(data.expectedReturnAt).toISOString(), delayReason: data.delayReason
         }), 'Previsão de retorno atualizada.');
     editor.querySelector('small').textContent = forecastLabel(truck.trip);
+    delayField(editor, truck);
 }
 
 function cargo(truck) {
@@ -234,15 +277,16 @@ function cargo(truck) {
         'Carga adicionada');
 }
 
-function record(truck) {
-    const payload = { truckId: truck.id, expectedTripId: truck.trip?.id ?? 0, expectedStatus: truck.status };
+function record(truck, delayReason) {
+    const payload = { truckId: truck.id, delayReason, expectedTripId: truck.trip?.id ?? 0, expectedStatus: truck.status };
     return sendJson('/api/movements/' + (truck.isInYard ? 'exit' : 'entry'), 'POST', payload);
 }
 
 function movement(truck) {
     const action = truck.isInYard ? 'saída' : truck.status === 'InTransit' ? 'retorno' : 'entrada';
     const editor = form('Confirmar ' + action + ' · ' + truck.plate, '<p></p>', 'Confirmar ' + action,
-        () => record(truck), truck.isInYard ? 'Saída registrada. Caminhão em trânsito.' : truck.trip ? 'Retorno registrado. Viagem concluída.' : 'Entrada registrada.');
+        data => record(truck, data.delayReason), truck.isInYard ? 'Saída registrada. Caminhão em trânsito.' : truck.trip ? 'Retorno registrado. Viagem concluída.' : 'Entrada registrada.');
+    if (!truck.isInYard) delayField(editor, truck);
     const route = truck.trip ? truck.trip.origin + ' → ' + truck.trip.destination : truck.model;
     editor.querySelector('p').textContent = truck.driverName + ' · ' + route;
     if (truck.trip?.expectedReturnAt) {
@@ -261,8 +305,9 @@ function entry() {
         return;
     }
     const editor = form('Registrar entrada', '<label>Caminhão<select required name="truck"></select></label>',
-        'Confirmar entrada', data => record(outside.find(t => t.id === Number(data.truck))), 'Entrada registrada.');
+        'Confirmar entrada', data => record(outside.find(t => t.id === Number(data.truck)), data.delayReason), 'Entrada registrada.');
     const picker = editor.elements.truck;
+    picker.onchange = () => delayField(editor, outside.find(t => t.id === Number(picker.value)));
     picker.add(new Option('Selecione a placa', ''));
     for (const truck of outside) {
         picker.add(new Option(truck.plate + ' · ' + truck.driverName + (truck.trip ? ' · Retorno de ' + truck.trip.destination : ''), truck.id));
@@ -290,6 +335,7 @@ function details(truck) {
         current.textContent = forecastLabel(truck.trip);
         info.querySelector('p').append(current);
         actions.append(button('Definir retorno', () => forecast(truck)));
+        if (!truck.trip.departedAt) actions.append(button('Cancelar viagem', () => cancelTrip(truck), 'secondary danger'));
     }
     function status(label, next) {
         actions.append(button(label, () => submit(() => sendJson('/api/trucks/' + truck.id, 'PUT',
@@ -315,6 +361,10 @@ function details(truck) {
     history.textContent = 'Cargas e documentos';
     manage.append(history);
     if (session.role === 'Administrador') {
+        const audit = document.createElement('a');
+        audit.href = '/auditoria.html?truckId=' + truck.id;
+        audit.textContent = 'Auditoria';
+        manage.append(audit);
         manage.append(button('Remover', () => {
             if (confirm('Remover o caminhão ' + truck.plate + '?')) {
                 submit(() => sendJson('/api/trucks/' + truck.id, 'DELETE'), 'Caminhão removido');
@@ -330,7 +380,10 @@ byId('createTruck').onclick = () => edit();
 byId('entry').onclick = entry;
 filter.onchange = render;
 search.oninput = render;
-window.addEventListener('hashchange', changeView);
+window.addEventListener('hashchange', () => {
+    changeView();
+    refresh();
+});
 changeView();
 observeYard(refresh);
 refresh();

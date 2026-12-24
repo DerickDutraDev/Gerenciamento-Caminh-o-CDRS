@@ -11,6 +11,7 @@
 }
 
 .icon { font: normal 1.2em/1 Icons; display: inline-flex; }
+.icon.history::before { content: "\f292"; }
 .report::before { content: "\f38b"; }
 .truck::before { content: "\f5ea"; }
 .grid::before { content: "\f3fc"; }
