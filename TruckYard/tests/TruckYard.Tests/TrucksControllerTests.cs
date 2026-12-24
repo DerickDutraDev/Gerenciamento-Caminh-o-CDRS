@@ -13,9 +13,10 @@ public class TrucksControllerTests
     private AppDbContext GetDatabaseContext()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .UseSqlite("Data Source=:memory:")
             .Options;
         var databaseContext = new AppDbContext(options);
+        databaseContext.Database.OpenConnection();
         databaseContext.Database.EnsureCreated();
         return databaseContext;
     }
@@ -23,7 +24,6 @@ public class TrucksControllerTests
     [Fact]
     public async Task GetAll_ReturnsOkResult_WithListOfTrucks()
     {
-        // Arrange
         using var dbContext = GetDatabaseContext();
         dbContext.Trucks.Add(new Truck { Id = 1, Plate = "ABC-1234", Model = "Volvo", IsInYard = true });
         dbContext.Trucks.Add(new Truck { Id = 2, Plate = "XYZ-5678", Model = "Scania", IsInYard = false });
@@ -31,10 +31,8 @@ public class TrucksControllerTests
 
         var controller = new TrucksController(dbContext);
 
-        // Act
         var result = await controller.GetAll();
 
-        // Assert
         var okResult = Assert.IsType<OkObjectResult>(result);
         var returnTrucks = Assert.IsAssignableFrom<IEnumerable<TruckDto>>(okResult.Value);
         Assert.Equal(2, returnTrucks.Count());
@@ -43,7 +41,6 @@ public class TrucksControllerTests
     [Fact]
     public async Task AddTruck_ReturnsOkResult_WhenTruckIsCreated()
     {
-        // Arrange
         using var dbContext = GetDatabaseContext();
         var controller = new TrucksController(dbContext);
         var newTruck = new TruckCreateDto
@@ -55,11 +52,9 @@ public class TrucksControllerTests
             Status = "Available"
         };
 
-        // Act
         var result = await controller.AddTruck(newTruck);
 
-        // Assert
-        var okResult = Assert.IsType<OkObjectResult>(result);
+        Assert.IsType<OkObjectResult>(result);
         var truckInDb = await dbContext.Trucks.FirstOrDefaultAsync(t => t.Plate == "TEST-9999");
         Assert.NotNull(truckInDb);
         Assert.Equal("Mercedes", truckInDb.Model);
@@ -68,7 +63,6 @@ public class TrucksControllerTests
     [Fact]
     public async Task GetYard_ReturnsOnlyTrucksInYard()
     {
-        // Arrange
         using var dbContext = GetDatabaseContext();
         dbContext.Trucks.Add(new Truck { Id = 1, Plate = "IN-YARD", IsInYard = true });
         dbContext.Trucks.Add(new Truck { Id = 2, Plate = "OUT-YARD", IsInYard = false });
@@ -76,10 +70,8 @@ public class TrucksControllerTests
 
         var controller = new TrucksController(dbContext);
 
-        // Act
         var result = await controller.GetYard();
 
-        // Assert
         var okResult = Assert.IsType<OkObjectResult>(result);
         var trucks = Assert.IsAssignableFrom<IEnumerable<TruckDto>>(okResult.Value);
         Assert.Single(trucks);

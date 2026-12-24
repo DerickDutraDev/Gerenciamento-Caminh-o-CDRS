@@ -13,9 +13,6 @@ public class Cargo
 
     public decimal WeightKg { get; set; }
 
-    // truck
     public int? TruckId { get; set; }
-
     public Truck? Truck { get; set; }
 }
-

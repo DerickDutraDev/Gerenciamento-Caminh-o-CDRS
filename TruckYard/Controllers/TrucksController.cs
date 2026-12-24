@@ -7,27 +7,16 @@ using TruckYard.Dtos;
 
 namespace TruckYard.Controllers;
 
-/// <summary>
-/// Gerencia as operações relacionadas aos caminhões.
-/// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class TrucksController : ControllerBase
+public class TrucksController(AppDbContext db) : ControllerBase
 {
-    private readonly AppDbContext _db;
-
-    public TrucksController(AppDbContext db) => _db = db;
-
-    private IQueryable<Truck> TrucksWithHistory() => _db.Trucks
+    private IQueryable<Truck> TrucksWithHistory() => db.Trucks
         .AsNoTracking()
         .AsSplitQuery()
         .Include(t => t.Cargos)
         .Include(t => t.Movements);
 
-    /// <summary>
-    /// Obtém todos os caminhões cadastrados.
-    /// </summary>
-    /// <returns>Lista de caminhões e seus status.</returns>
     [HttpGet]
     public async Task<IActionResult> GetAll()
     {
@@ -35,10 +24,22 @@ public class TrucksController : ControllerBase
         return Ok(trucks.Select(TruckDto.From));
     }
 
-    /// <summary>
-    /// Obtém apenas os caminhões que estão fisicamente no pátio.
-    /// </summary>
-    /// <returns>Lista de caminhões no pátio.</returns>
+    [HttpGet("overview")]
+    public async Task<IActionResult> Overview()
+    {
+        var fleet = await db.Trucks.AsNoTracking()
+            .OrderByDescending(t => t.LastUpdate).ThenBy(t => t.Plate)
+            .Select(t => new
+            {
+                t.Id, t.Plate, t.Model, t.DriverName, t.IsInYard, t.LastUpdate,
+                Status = t.Status.ToString(),
+                Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null)
+                    .Select(trip => new { trip.Id, trip.Origin, trip.Destination, trip.DepartedAt })
+                    .FirstOrDefault()
+            }).ToListAsync();
+        return Ok(fleet);
+    }
+
     [HttpGet("patio")]
     public async Task<IActionResult> GetYard()
     {
@@ -46,11 +47,6 @@ public class TrucksController : ControllerBase
         return Ok(trucks.Select(TruckDto.From));
     }
 
-    /// <summary>
-    /// Busca um caminhão específico pelo ID.
-    /// </summary>
-    /// <param name="id">ID do caminhão.</param>
-    /// <returns>Dados detalhados do caminhão.</returns>
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -58,11 +54,6 @@ public class TrucksController : ControllerBase
         return truck == null ? NotFound("Truck not found") : Ok(TruckDto.From(truck));
     }
 
-    /// <summary>
-    /// Cadastra um novo caminhão.
-    /// </summary>
-    /// <param name="dto">Dados para criação do caminhão.</param>
-    /// <returns>ID do caminhão criado.</returns>
     [Authorize(Policy = "Operate")]
     [HttpPost]
     public async Task<IActionResult> AddTruck([FromBody] TruckCreateDto dto)
@@ -73,66 +64,66 @@ public class TrucksController : ControllerBase
         if (!Truck.TryParseStatus(dto.Status, out var status))
             return InvalidStatus();
 
+        if (await db.Trucks.AnyAsync(t => t.Plate == dto.Plate)) return Conflict("Placa já cadastrada.");
+
         var truck = new Truck
         {
             Plate = dto.Plate,
             Model = dto.Model,
             DriverName = dto.DriverName,
             Status = status,
-            IsInYard = dto.IsInYard
+            IsInYard = Truck.PresenceFor(status, dto.IsInYard),
+            LastUpdate = DateTime.UtcNow
         };
 
-        _db.Trucks.Add(truck);
-        await _db.SaveChangesAsync();
+        db.Trucks.Add(truck);
+        await db.SaveChangesAsync();
 
         return Ok(new { truck.Id });
     }
 
-    /// <summary>
-    /// Atualiza os dados de um caminhão existente.
-    /// </summary>
-    /// <param name="id">ID do caminhão.</param>
-    /// <param name="dto">Dados a serem atualizados.</param>
-    /// <returns>Status da operação.</returns>
     [Authorize(Policy = "Operate")]
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(int id, [FromBody] TruckUpdateDto dto)
     {
-        var t = await _db.Trucks.FindAsync(id);
-        if (t == null) return NotFound("Truck not found");
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var truck = await db.Trucks.FindAsync(id);
+        if (truck == null) return NotFound("Caminhão não encontrado.");
+        if (dto.ExpectedStatus != null && dto.ExpectedStatus != truck.Status.ToString())
+            return Conflict("A situação mudou. Atualize a lista antes de continuar.");
 
-        var status = t.Status;
+        var status = truck.Status;
         if (dto.Status != null && !Truck.TryParseStatus(dto.Status, out status))
             return InvalidStatus();
+        if (dto.Status == null && dto.IsInYard.HasValue && dto.IsInYard != truck.IsInYard)
+            status = dto.IsInYard.Value ? TruckStatus.InYard : TruckStatus.InTransit;
 
-        t.Plate = dto.Plate ?? t.Plate;
-        t.Model = dto.Model ?? t.Model;
-        t.DriverName = dto.DriverName ?? t.DriverName;
-        t.Status = status;
-        t.IsInYard = dto.IsInYard ?? t.IsInYard;
-        t.LastUpdate = DateTime.UtcNow;
+        if (dto.Plate != null && await db.Trucks.AnyAsync(t => t.Id != id && t.Plate == dto.Plate))
+            return Conflict("Placa já cadastrada.");
 
-        await _db.SaveChangesAsync();
+        var trip = await db.OpenTripsFor(id).SingleOrDefaultAsync();
+        var movement = truck.ChangeStatus(status, dto.IsInYard, DateTime.UtcNow, trip);
+        if (movement != null) db.Movements.Add(movement);
+        truck.Plate = dto.Plate ?? truck.Plate;
+        truck.Model = dto.Model ?? truck.Model;
+        truck.DriverName = dto.DriverName ?? truck.DriverName;
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Ok(new { updated = true });
     }
 
-    /// <summary>
-    /// Remove um caminhão do sistema.
-    /// </summary>
-    /// <param name="id">ID do caminhão a ser removido.</param>
-    /// <returns>Mensagem de confirmação.</returns>
     [Authorize(Policy = "Admin")]
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var t = await _db.Trucks.FindAsync(id);
+        var t = await db.Trucks.FindAsync(id);
         if (t == null) return NotFound();
 
-        if (await _db.Movements.AnyAsync(m => m.TruckId == id))
+        if (await db.Movements.AnyAsync(m => m.TruckId == id))
             return Conflict("O caminhão possui histórico de movimentações.");
 
-        _db.Trucks.Remove(t);
-        await _db.SaveChangesAsync();
+        db.Trucks.Remove(t);
+        await db.SaveChangesAsync();
         return Ok("Truck removed");
     }
 

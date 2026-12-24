@@ -9,17 +9,8 @@ namespace TruckYard.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class NfeController : ControllerBase
+public class NfeController(AppDbContext db, IWebHostEnvironment environment) : ControllerBase
 {
-    private readonly AppDbContext _db;
-    private readonly IWebHostEnvironment _env;
-
-    public NfeController(AppDbContext db, IWebHostEnvironment env)
-    {
-        _db = db;
-        _env = env;
-    }
-
     [Authorize(Policy = "Operate")]
     [HttpPost("upload/{truckId}")]
     public async Task<IActionResult> UploadNfe(int truckId, IFormFile file, [FromQuery] int? expectedTripId = null)
@@ -27,17 +18,17 @@ public class NfeController : ControllerBase
         if (file == null || file.Length == 0)
             return BadRequest("Nenhum arquivo enviado");
 
-        var truck = await _db.Trucks.FindAsync(truckId);
+        var truck = await db.Trucks.FindAsync(truckId);
         if (truck == null)
             return NotFound("Caminhão não encontrado");
 
-        var folder = Path.Combine(_env.ContentRootPath, "uploads");
+        var folder = Path.Combine(environment.ContentRootPath, "uploads");
         if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
 
         var fileName = $"{Guid.NewGuid()}_{file.FileName}";
         var fullPath = Path.Combine(folder, fileName);
 
-        var tripId = await _db.OpenTripIdAsync(truckId);
+        var tripId = await db.OpenTripIdAsync(truckId);
         if (expectedTripId.HasValue && expectedTripId != (tripId ?? 0))
             return Conflict("A viagem mudou. Atualize o painel antes de enviar o documento.");
         var nfe = new Nfe
@@ -53,8 +44,8 @@ public class NfeController : ControllerBase
             await using (var stream = new FileStream(fullPath, FileMode.CreateNew))
                 await file.CopyToAsync(stream);
 
-            _db.Nfes.Add(nfe);
-            await _db.SaveChangesAsync();
+            db.Nfes.Add(nfe);
+            await db.SaveChangesAsync();
         }
         catch
         {
@@ -75,7 +66,7 @@ public class NfeController : ControllerBase
     [HttpGet("truck/{truckId}")]
     public async Task<IActionResult> List(int truckId)
     {
-        var files = await _db.Nfes.Where(n => n.TruckId == truckId)
+        var files = await db.Nfes.Where(n => n.TruckId == truckId)
             .Select(n => new { n.Id, n.TripId, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
             .ToListAsync();
         return Ok(files);
@@ -84,10 +75,10 @@ public class NfeController : ControllerBase
     [HttpGet("download/{id}")]
     public async Task<IActionResult> Download(int id)
     {
-        var nfe = await _db.Nfes.FindAsync(id);
+        var nfe = await db.Nfes.FindAsync(id);
         if (nfe == null) return NotFound();
 
-        var fullPath = Path.Combine(_env.ContentRootPath, "uploads", nfe.FilePath);
+        var fullPath = Path.Combine(environment.ContentRootPath, "uploads", nfe.FilePath);
 
         var fileBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
         return File(fileBytes, "application/octet-stream", nfe.FileName);
