@@ -31,4 +31,9 @@ public class CargoController(AppDbContext db, CargoService service) : Controller
     [HttpPost]
     public Task<IActionResult> AddCargo([FromBody] CargoCreateDto dto) =>
         service.AddCargo(dto).Respond(cargo => Ok(CargoDto.From(cargo)));
+
+    [Authorize(Policy = "Operate")]
+    [HttpPut("{id:int}/delivery")]
+    public Task<IActionResult> RecordDelivery(int id, DeliveryRequest request) =>
+        service.RecordDelivery(id, request).Respond(cargo => Ok(CargoDto.From(cargo)));
 }

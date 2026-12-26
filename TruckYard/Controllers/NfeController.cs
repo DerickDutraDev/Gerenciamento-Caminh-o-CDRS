@@ -2,74 +2,33 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Data;
-using TruckYard.Models;
+using TruckYard.Api;
+using TruckYard.Services;
 using TruckYard.Dtos;
 
 namespace TruckYard.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class NfeController(AppDbContext db, IWebHostEnvironment environment) : ControllerBase
+public class NfeController(AppDbContext db, IWebHostEnvironment environment, DocumentService documents) : ControllerBase
 {
     [Authorize(Policy = "Operate")]
     [HttpPost("upload/{truckId}")]
-    public async Task<IActionResult> UploadNfe(int truckId, IFormFile file, [FromQuery] int? expectedTripId = null)
-    {
-        if (file == null || file.Length == 0)
-            return BadRequest("Nenhum arquivo enviado");
-
-        var folder = Path.Combine(environment.ContentRootPath, "uploads");
-        Directory.CreateDirectory(folder);
-
-        var fileName = Guid.NewGuid().ToString("N");
-        var fullPath = Path.Combine(folder, fileName);
-
-        var nfe = new Nfe
+    [RequestSizeLimit(DocumentService.MaxBytes + 65536)]
+    public Task<IActionResult> UploadNfe(int truckId, IFormFile file, [FromQuery] int? expectedTripId, [FromQuery] Guid operationId,
+        [FromForm] int? cargoId, [FromForm] string? accessKey) =>
+        documents.Upload(truckId, expectedTripId, operationId, file, cargoId, accessKey).Respond(nfe => Ok(new NfeDto
         {
-            FileName = file.FileName,
-            FilePath = fileName,
-            TruckId = truckId
-        };
-
-        var saved = false;
-        try
-        {
-            await using (var stream = new FileStream(fullPath, FileMode.CreateNew))
-                await file.CopyToAsync(stream);
-
-            await using var transaction = await db.Database.BeginTransactionAsync();
-            if (await db.Trucks.FindAsync(truckId) == null) return NotFound("Caminhão não encontrado.");
-            nfe.TripId = await db.OpenTripIdAsync(truckId);
-            if (!Trip.MatchesExpected(expectedTripId, nfe.TripId))
-                return Conflict("A viagem mudou. Atualize o painel antes de enviar o documento.");
-
-            db.Nfes.Add(nfe);
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
-            saved = true;
-        }
-        finally
-        {
-            if (!saved) System.IO.File.Delete(fullPath);
-        }
-        var result = new NfeDto
-        {
-            Id = nfe.Id,
-            TripId = nfe.TripId,
-            UploadDate = nfe.UploadDate,
-            FileName = nfe.FileName,
-            FilePath = nfe.FilePath,
-            TruckId = nfe.TruckId
-        };
-
-        return Ok(result);
-    }
+            AccessKey = nfe.AccessKey, Recipient = nfe.Recipient, CargoId = nfe.CargoId,
+            Id = nfe.Id, TripId = nfe.TripId, UploadDate = nfe.UploadDate,
+            FileName = nfe.FileName, FilePath = nfe.FilePath, TruckId = nfe.TruckId
+        }));
 
     [HttpGet("truck/{truckId}")]
     public async Task<IActionResult> List(int truckId)
     {
         var files = await db.Nfes.Where(n => n.TruckId == truckId)
-            .Select(n => new { n.Id, n.TripId, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
+            .Select(n => new { n.Id, n.TripId, n.CargoId, n.AccessKey, n.Recipient, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
             .ToListAsync();
         return Ok(files);
     }

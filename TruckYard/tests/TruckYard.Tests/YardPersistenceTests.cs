@@ -25,7 +25,7 @@ public class YardPersistenceTests : IDisposable
     [Fact]
     public async Task OnlyTheOpenTripReceivesCargoAndMovementTimestamps()
     {
-        var truck = new Truck { Plate = "ABC-1234", Driver = new Driver { Name = "Ana", LicenseExpiresOn = Driver.Today }, IsInYard = true };
+        var truck = new Truck { Plate = "ABC-1234", CapacityKg = 1000, Driver = new Driver { Name = "Ana", LicenseExpiresOn = Driver.Today }, IsInYard = true };
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
         var trips = new TripsController(db, new TripService(db));
@@ -54,7 +54,7 @@ public class YardPersistenceTests : IDisposable
         var planned = Assert.IsType<OkObjectResult>(await trips.Create(truck.Id, route));
         var next = Assert.IsType<Trip>(planned.Value);
         Assert.NotEqual(closed.Id, next.Id);
-        var request = new CargoCreateDto { TruckId = truck.Id, Description = "Paletes", WeightKg = 50 };
+        var request = new CargoCreateDto { OperationId = Guid.NewGuid(), ExpectedTripId = next.Id, TruckId = truck.Id, Description = "Paletes", WeightKg = 50 };
         Assert.IsType<OkObjectResult>(await cargo.AddCargo(request));
         db.ChangeTracker.Clear();
 
@@ -79,7 +79,7 @@ public class YardPersistenceTests : IDisposable
         entry.ExpectedTripId = trip.Id;
         entry.ExpectedStatus = "Available";
         Assert.IsType<ConflictObjectResult>(await movements.RegisterEntry(entry));
-        var cargo = new CargoCreateDto { TruckId = truck.Id, ExpectedTripId = 0, Description = "Caixas", WeightKg = 50 };
+        var cargo = new CargoCreateDto { OperationId = Guid.NewGuid(), TruckId = truck.Id, ExpectedTripId = 0, Description = "Caixas", WeightKg = 50 };
         Assert.IsType<ConflictObjectResult>(await new CargoController(db, new CargoService(db)).AddCargo(cargo));
 
         db.ChangeTracker.Clear();

@@ -1,3 +1,5 @@
+import { renderLoads } from './deliveries.js';
+
 const { role } = await sessionReady;
 const readOnly = role === 'Gestor';
 const $id = id => document.getElementById(id);
@@ -121,13 +123,10 @@ function renderDocuments(allCargos, trips, files) {
     if (trip?.completedAt) dates.push('Retorno em ' + localTime(trip.completedAt));
     $id('dates').textContent = dates.join(' · ');
     const cargos = allCargos.filter(cargo => cargo.tripId === selected);
-    $id('cargos').replaceChildren();
-    if (!cargos.length) $id('cargos').textContent = 'Nenhuma carga registrada.';
-    for (const cargo of cargos) {
-        const row = document.createElement('div');
-        row.textContent = cargo.description + ' · ' + cargo.weightKg + ' kg';
-        $id('cargos').append(row);
-    }
+    renderLoads(cargos, trip, readOnly, async () => {
+        const truck = fleet.find(t => t.id === selectedId);
+        if (truck) await selectTruck(truck, String(selected));
+    });
     const documents = files.filter(file => file.tripId === selected);
     $id('nfeArea').replaceChildren();
     if (!documents.length) $id('nfeArea').textContent = 'Nenhum documento enviado.';
@@ -136,10 +135,18 @@ function renderDocuments(allCargos, trips, files) {
         link.href = file.downloadUrl;
         link.textContent = file.fileName;
         $id('nfeArea').append(link);
+        const info = [file.cargoId && 'Carga #' + file.cargoId, file.recipient,
+            file.accessKey && 'Chave ' + file.accessKey].filter(Boolean);
+        if (info.length) {
+            const details = document.createElement('small');
+            details.textContent = info.join(' · ');
+            $id('nfeArea').append(details);
+        }
     }
     const form = $id('truckDetails').querySelector('form');
     form.hidden = readOnly || selected !== (trips.find(item => !item.completedAt && !item.cancelledAt)?.id ?? null);
     form.reset();
+    delete form.dataset.operation;
 }
 
 async function selectTruck(truck, preferredTrip, silent = false) {
@@ -171,12 +178,19 @@ async function selectTruck(truck, preferredTrip, silent = false) {
         if (preferredTrip !== undefined) picker.value = preferredTrip;
         picker.onchange = () => renderDocuments(cargos, trips, files);
         renderDocuments(cargos, trips, files);
-        panel.querySelector('form').onsubmit = async event => {
+        const upload = panel.querySelector('form');
+        upload.onchange = () => {
+            upload.dataset.operation = crypto.randomUUID();
+        };
+        upload.onsubmit = async event => {
             event.preventDefault();
             const form = event.currentTarget;
             const button = form.querySelector('button');
+            if (button.disabled) return;
             const data = new FormData(form);
-            const url = '/api/nfe/upload/' + truck.id + '?expectedTripId=' + (picker.value || '0');
+            if (!data.get('cargoId')) data.delete('cargoId');
+            form.dataset.operation ||= crypto.randomUUID();
+            const url = '/api/nfe/upload/' + truck.id + '?expectedTripId=' + (picker.value || '0') + '&operationId=' + form.dataset.operation;
             button.disabled = true;
             button.textContent = 'Enviando…';
             try {
@@ -198,7 +212,9 @@ async function selectTruck(truck, preferredTrip, silent = false) {
 }
 
 function editing(panel) {
-    return panel.querySelector('input')?.files.length || panel.contains(document.activeElement);
+    const form = panel.querySelector('.upload-row');
+    return form?.elements.file.files.length || form?.elements.accessKey.value || form?.elements.cargoId.value ||
+        panel.contains(document.activeElement) || $id('delivery').open;
 }
 
 async function refresh() {

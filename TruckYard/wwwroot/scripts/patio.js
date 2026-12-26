@@ -200,6 +200,7 @@ async function edit(truck) {
     const editor = form(truck ? 'Editar caminhão' : 'Novo caminhão', `
         <label>Placa<input name="plate" required maxlength="20" pattern=".*\\S.*"></label>
         <label>Modelo<input name="model" required maxlength="100" pattern=".*\\S.*"></label>
+        ${session.role === 'Administrador' ? '<label>Capacidade útil (kg)<input name="capacityKg" type="number" min="0.01" max="1000000" step="0.01"></label><small>Necessária para registrar cargas.</small>' : ''}
         <label>Motorista<select name="driverId"></select></label>
         <small>Cadastre ou renove a CNH em <a href="/motoristas.html">Motoristas</a>.</small>
         ${truck ? '' : '<label>Situação inicial<select name="status"></select></label>'}`,
@@ -209,6 +210,8 @@ async function edit(truck) {
                 data.driverId = Number(data.driverId);
                 if (truck) data.expectedDriverId = truck.driverId ?? 0;
             }
+            if (data.capacityKg) data.capacityKg = Number(data.capacityKg);
+            else delete data.capacityKg;
             data.model = data.model.trim();
             if (truck) return sendJson('/api/trucks/' + truck.id, 'PUT', data);
             return sendJson('/api/trucks', 'POST', data).then(() => {
@@ -224,6 +227,10 @@ async function edit(truck) {
         picker.add(new Option(driver.name + ' · #' + driver.id, driver.id));
     }
     if (truck) {
+        if (editor.elements.capacityKg) {
+            editor.elements.capacityKg.value = truck.capacityKg ?? '';
+            editor.elements.capacityKg.disabled = truck.status === 'InTransit';
+        }
         picker.value = String(truck.driverId ?? 0);
         picker.disabled = truck.status === 'InTransit';
         if (truck.trip || truck.status === 'InTransit') {
@@ -300,12 +307,21 @@ function forecast(truck) {
 }
 
 function cargo(truck) {
+    if (!truck.capacityKg) {
+        if (session.role === 'Administrador') return edit(truck);
+        return showToast('Peça ao administrador que informe a capacidade do caminhão.', 'error');
+    }
+    const operationId = crypto.randomUUID();
     form('Adicionar carga · ' + truck.plate, `
-        <label>Descrição<input required name="description"></label>
+        <small>Capacidade útil de ${truck.capacityKg.toLocaleString('pt-BR')} kg</small>
+        <label>Descrição<input required name="description" maxlength="200"></label>
+        ${truck.trip ? '<label>Destino da carga (opcional)<input name="destination" maxlength="120" placeholder="Usar destino da viagem"></label>' : ''}
+        <label>Lote (opcional)<input name="lot" maxlength="60"></label>
+        <small>Para outro volume igual, use um lote distinto.</small>
         <label>Peso em kg<input required name="weightKg" type="number" min="0.01" step="0.01"></label>`,
         'Adicionar carga', data => sendJson('/api/cargo', 'POST',
             { truckId: truck.id, expectedTripId: truck.trip?.id ?? 0,
-                description: data.description, weightKg: Number(data.weightKg) }),
+                operationId, destination: data.destination, lot: data.lot, description: data.description, weightKg: Number(data.weightKg) }),
         'Carga adicionada');
 }
 
@@ -388,7 +404,7 @@ function details(truck) {
             if (truck.status !== 'Loading') status('Carregar', 'Loading');
             if (truck.status !== 'Unloading') status('Descarregar', 'Unloading');
             if (['Loading', 'Unloading'].includes(truck.status)) status('Finalizar operação', 'InYard');
-            actions.append(button('Adicionar carga', () => cargo(truck)));
+            actions.append(button(!truck.capacityKg && session.role === 'Administrador' ? 'Definir capacidade' : 'Adicionar carga', () => cargo(truck)));
         }
         if (truck.isInYard) {
             if (truck.serviceState !== 'Due') actions.append(departureButton(truck, 'Registrar saída'));

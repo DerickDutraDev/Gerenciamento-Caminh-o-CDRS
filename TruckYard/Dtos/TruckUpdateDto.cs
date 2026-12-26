@@ -3,6 +3,7 @@ namespace TruckYard.Dtos;
 public class TruckUpdateDto
 {
     public string? Plate { get; set; }
+    public decimal? CapacityKg { get; set; }
     public string? Model { get; set; }
     public int? ExpectedTripId { get; set; }
     public int? ExpectedDriverId { get; set; }

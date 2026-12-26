@@ -67,10 +67,36 @@
         <h4>NF-e e documentos</h4>
         <div id="nfeArea"></div>
         <form class="upload-row">
-            <input type="file" aria-label="Documento" name="file" required accept=".pdf,.png,.jpg,.jpeg">
+            <label>Vincular à carga<select name="cargoId"></select></label>
+            <label>Chave de acesso para PDF ou imagem (opcional)
+                <input name="accessKey" maxlength="60" inputmode="numeric" placeholder="44 dígitos">
+            </label>
+            <small>O XML da NF-e preenche a chave e o destinatário. Limite de 10 MB por arquivo.</small>
+            <input type="file" aria-label="Documento" name="file" required accept=".xml,.pdf,.png,.jpg,.jpeg">
             <button>Enviar NF-e</button>
         </form>
     </template>
+    <dialog class="box" id="delivery" aria-labelledby="delivery-title">
+        <h2 id="delivery-title">Registrar entrega</h2>
+        <p id="delivery-summary"></p>
+        <form>
+            <label>Resultado<select name="outcome">
+                <option value="Delivered">Entrega completa</option>
+                <option value="Partial">Entrega parcial</option>
+                <option value="Refused">Recusa</option>
+                <option value="Returned">Devolução</option>
+            </select></label>
+            <label hidden>Peso entregue (kg)<input name="deliveredKg" type="number" min="0.01" step="0.01"></label>
+            <label hidden>Motivo<textarea name="reason" maxlength="500"></textarea></label>
+            <small id="balance"></small>
+            <small>Confira o resultado antes de confirmar. O registro é definitivo.</small>
+            <p role="alert"></p>
+            <div class="buttons">
+                <button type="button" class="secondary">Cancelar</button>
+                <button type="submit">Confirmar entrega</button>
+            </div>
+        </form>
+    </dialog>
     <script src="/scripts/session.js"></script>
     <script src="/scripts/status.js"></script>
     <script src="/scripts/dashboard.js" type="module"></script>

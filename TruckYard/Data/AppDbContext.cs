@@ -34,6 +34,10 @@ public class AppDbContext : IdentityUserContext<YardUser>
     public IQueryable<Trip> OpenTripsFor(int truckId) =>
         Trips.Where(trip => trip.TruckId == truckId && trip.CompletedAt == null && trip.CancelledAt == null);
 
+    public IQueryable<Cargo> CurrentLoads(int truckId, int? tripId) =>
+        Cargos.Where(c => c.TruckId == truckId && c.ReleasedAt == null &&
+            (c.TripId == null || c.TripId == tripId));
+
     public Task<int?> OpenTripIdAsync(int truckId) =>
         OpenTripsFor(truckId).Select(trip => (int?)trip.Id).SingleOrDefaultAsync();
 
@@ -65,6 +69,11 @@ public class AppDbContext : IdentityUserContext<YardUser>
             .HasForeignKey(r => r.TruckId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<MaintenanceRecord>().HasIndex(r => r.TruckId).IsUnique()
             .HasFilter("FinishedAt IS NULL");
+        builder.Entity<Cargo>().HasIndex(c => c.OperationId).IsUnique();
+        builder.Entity<Nfe>().HasIndex(n => n.OperationId).IsUnique();
+        builder.Entity<Nfe>().HasIndex(n => n.AccessKey).IsUnique();
+        builder.Entity<Nfe>().HasOne<Cargo>().WithMany().HasForeignKey(n => n.CargoId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Nfe>().HasIndex(n => n.ContentHash).IsUnique();
         builder.Entity<YardSettings>().HasData(new YardSettings());
         builder.Entity<Trip>().HasOne<Truck>().WithMany().HasForeignKey(t => t.TruckId)
             .OnDelete(DeleteBehavior.Restrict);

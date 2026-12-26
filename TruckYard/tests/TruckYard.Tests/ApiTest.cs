@@ -33,9 +33,9 @@ public abstract class ApiTest : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
 
-    protected async Task<int> RegisterVehicle(string plate, int? driverId = null)
+    protected async Task<int> RegisterVehicle(string plate, int? driverId = null, decimal? capacityKg = 1000)
     {
-        var data = new { plate, model = "Volvo FH", driverId, status = "InYard" };
+        var data = new { plate, capacityKg, model = "Volvo FH", driverId, status = "InYard" };
         using var response = await client.PostAsJsonAsync("/api/trucks", data);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();

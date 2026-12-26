@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Api;
+using TruckYard.Security;
 using TruckYard.Data;
 using TruckYard.Services;
 using TruckYard.Models;
@@ -35,7 +36,7 @@ public class TrucksController(AppDbContext db, TruckService service) : Controlle
             .Select(t => new
             {
                 t.Id, t.Plate, t.Model, t.DriverName, t.IsInYard, t.LastUpdate,
-                t.DriverId, t.OdometerKm, t.NextServiceKm,
+                t.DriverId, t.CapacityKg, t.OdometerKm, t.NextServiceKm,
                 ServiceState = FleetService.ServiceState(t.OdometerKm, t.NextServiceKm),
                 LicenseState = Driver.LicenseState(t.Driver == null ? null : t.Driver.LicenseExpiresOn, today),
                 LicenseExpiresOn = t.Driver == null ? null : t.Driver.LicenseExpiresOn,
@@ -69,12 +70,16 @@ public class TrucksController(AppDbContext db, TruckService service) : Controlle
     [Authorize(Policy = "Operate")]
     [HttpPost]
     public Task<IActionResult> AddTruck([FromBody] TruckCreateDto dto) =>
-        service.Create(dto).Respond(truck => Ok(new { truck.Id }));
+        dto.CapacityKg.HasValue && !User.IsInRole(Roles.Admin)
+            ? Task.FromResult<IActionResult>(Forbid())
+            : service.Create(dto).Respond(truck => Ok(new { truck.Id }));
 
     [Authorize(Policy = "Operate")]
     [HttpPut("{id}")]
     public Task<IActionResult> Update(int id, [FromBody] TruckUpdateDto dto) =>
-        service.Update(id, dto).Respond(_ => Ok(new { updated = true }));
+        dto.CapacityKg.HasValue && !User.IsInRole(Roles.Admin)
+            ? Task.FromResult<IActionResult>(Forbid())
+            : service.Update(id, dto).Respond(_ => Ok(new { updated = true }));
 
     [Authorize(Policy = "Admin")]
     [HttpDelete("{id}")]

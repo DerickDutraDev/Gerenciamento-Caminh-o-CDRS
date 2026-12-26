@@ -61,6 +61,7 @@ def register_fleet(page):
     page.locator("#createTruck").click()
     page.locator("[name=plate]").fill("abc1d23")
     page.locator("[name=model]").fill("Volvo FH")
+    page.locator("[name=capacityKg]").fill("100")
     page.locator("[name=driverId]").select_option(index=1)
     page.locator("[name=status]").select_option("Loading")
     submit(page)
@@ -84,8 +85,26 @@ def check_documents(page, vehicle):
     expect(page.locator("[name=plate]")).to_be_disabled()
     page.locator("#close").click()
     vehicle.locator(".vehicle-name").click()
+    page.get_by_role("button", name="Adicionar carga").click()
+    page.locator("[name=description]").fill("Caixas")
+    page.locator("[name=destination]").fill("Guarujá")
+    page.locator("[name=weightKg]").fill("20")
+    submit(page)
+    vehicle.locator(".vehicle-name").click()
     page.get_by_role("link", name="Cargas e documentos").click()
     expect(page.locator("#trip option:checked")).to_contain_text("Santos")
+    expect(page.locator("#cargos")).to_contain_text("Guarujá")
+    page.locator("[name=cargoId]").select_option(index=1)
+    xml = """<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+    <infNFe Id="NFe35261212345678000123550010000001231123456780">
+    <ide><mod>55</mod><serie>1</serie><nNF>123</nNF><cDV>0</cDV></ide>
+    <dest><xNome>Loja de teste</xNome></dest></infNFe></NFe>"""
+    page.locator("[name=file]").set_input_files({
+        "name": "nota.xml", "mimeType": "application/xml", "buffer": xml.encode()
+    })
+    page.get_by_role("button", name="Enviar NF-e").click()
+    expect(page.locator("#nfeArea")).to_contain_text("Loja de teste")
+    expect(page.locator("#nfeArea")).to_contain_text("Carga #")
     for number in (1, 2):
         page.locator("[name=file]").set_input_files({
             "name": f"nota-{number}.pdf",
@@ -93,7 +112,7 @@ def check_documents(page, vehicle):
             "buffer": f"Anexo de teste {number}".encode(),
         })
         page.get_by_role("button", name="Enviar NF-e").click()
-        expect(page.locator("#nfeArea a")).to_have_count(number)
+        expect(page.locator("#nfeArea a")).to_have_count(number + 1)
     page.locator('a[href="/patio.html"]').click()
 
 
@@ -125,7 +144,15 @@ def round_trip(page, vehicle):
     page.locator('a[href="/dashboard.html"]').click()
     page.locator(".truck-item").filter(has_text="ABC1D23").click()
     expect(page.locator("#trip option:checked")).to_contain_text("Concluída")
-    expect(page.locator("#nfeArea a")).to_have_count(2)
+    expect(page.locator("#nfeArea a")).to_have_count(3)
+    page.get_by_role("button", name="Registrar entrega").click()
+    page.locator("[name=outcome]").select_option("Partial")
+    page.locator("[name=deliveredKg]").fill("15")
+    page.locator("#delivery [name=reason]").fill("Cliente recebeu parte do pedido")
+    expect(page.locator("#balance")).to_contain_text("5 kg")
+    page.get_by_role("button", name="Confirmar entrega").click()
+    expect(page.locator("#cargos")).to_contain_text("Parcial")
+    expect(page.locator("#cargos")).to_contain_text("5 kg de retorno")
     expect(page.locator(".upload-row")).to_be_hidden()
     for text in ("Ana Lima", "Saída em", "Retorno em"):
         expect(page.locator("#dates")).to_contain_text(text)
