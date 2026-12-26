@@ -44,7 +44,11 @@ function Result({ item, history }: { item: Item; history: boolean }) {
           )}
         </div>
       )}
-      <Link className="op-action" to={to}>
+      <Link
+        className="op-action"
+        to={to}
+        aria-label={name + ' · ' + [item.plate, item.title].filter(Boolean).join(' · ')}
+      >
         {name}
       </Link>
     </li>
@@ -97,10 +101,12 @@ export default function Operations() {
             type="search"
             defaultValue={q}
             maxLength={100}
-            placeholder="Placa, motorista, viagem ou documento"
+            placeholder="Busca global"
+            aria-describedby="search-help"
           />
         </label>
         <button>Buscar</button>
+        <small id="search-help">Busque por placa, modelo, motorista, rota, viagem (#123) ou NF-e.</small>
       </form>
       {pending && (
         <div className="op-filters" role="group" aria-label="Filtrar pendências">
