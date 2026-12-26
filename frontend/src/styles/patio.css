@@ -64,6 +64,9 @@
         .state { max-width: 155px; }
         .destination { font-size: 13px; }
     }
+    .fleet-pager {display:flex; align-items:center; justify-content:center; gap:12px; padding:10px; flex-wrap:wrap; border-top:1px solid var(--line);}
+    .fleet-pager span {font-size:13px; font-weight:650; color:var(--muted);}
+    .fleet-pager button {min-height:38px; padding:6px 10px; font-size:13px;}
     .driver small { display: block; color: var(--warning); font-size: 12px; font-weight: 700; }
 
 }

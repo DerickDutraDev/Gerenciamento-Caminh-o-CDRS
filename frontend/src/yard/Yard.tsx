@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router';
 import { useState } from 'react';
-import { get, notifyChange } from '../api';
-import { elapsed, fleetWarnings, forecastLabel, matchesPlate, overdue, timing } from '../format';
-import { Badge, Metrics, Refresh, Search, useAccount, useQuery } from '../shared';
+import { Pagination } from './Pagination';
+import { useFleetPage } from './useFleetPage';
+import { notifyChange } from '../api';
+import { elapsed, fleetWarnings, forecastLabel, overdue, timing } from '../format';
+import { Badge, Metrics, Refresh, Search, useAccount } from '../shared';
 import { statuses, type Truck } from '../model';
 import { Editor, Departure, type Task, type Open } from './Editor';
 import '../styles/patio.css';
@@ -66,30 +68,14 @@ export default function Yard() {
   const navigate = useNavigate();
   const { hash, toast } = useAccount();
   const [task, open] = useState<Task>();
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('');
-  const { data, error, updated, refresh } = useQuery(
-    'trucks',
-    (s) => get<Truck[]>('trucks/overview', s),
-    true
-  );
-  const fleet = data ?? [];
-  const inside = fleet.filter((t) => t.isInYard),
-    transit = fleet.filter((t) => t.status === 'InTransit');
   const isYard = hash !== '#frota' && hash !== '#transito';
   const title = isYard ? 'Controle do pátio' : hash === '#frota' ? 'Frota' : 'Em trânsito';
-  const rows = isYard ? inside : hash === '#frota' ? fleet : transit;
-  const query = search.trim().toLowerCase();
-  const visible = rows.filter(
-    (t) =>
-      (!filter || filter === t.status) &&
-      (matchesPlate(t.plate, query) || t.driverName.toLowerCase().includes(query))
-  );
-  const noMatch = query || filter;
+  const { data, lastData, error, updated, refresh, search, setSearch, filter, applyFilter, setPage } =
+    useFleetPage(isYard ? 'yard' : hash === '#frota' ? 'all' : 'transit');
+  const noMatch = search.trim() || filter;
+  const totals = lastData?.totals;
   function done(message: string) {
     if (task?.kind === 'create') {
-      setSearch('');
-      setFilter('');
       navigate('/patio.html#frota');
     }
     open(undefined);
@@ -110,13 +96,7 @@ export default function Yard() {
             <i className="icon plus" />
             Novo caminhão
           </button>
-          <button
-            id="entry"
-            disabled={!data}
-            onClick={() =>
-              open({ kind: 'entry', outside: fleet.filter((t) => !t.isInYard && t.status !== 'Maintenance') })
-            }
-          >
+          <button id="entry" disabled={!data} onClick={() => open({ kind: 'entry' })}>
             <i className="icon enter" />
             Registrar entrada
           </button>
@@ -124,10 +104,10 @@ export default function Yard() {
       </header>
       <Metrics
         items={[
-          ['truck', 'Total no pátio', inside.length],
-          ['parcel', 'Carregando', inside.filter((t) => t.status === 'Loading').length],
-          ['unload', 'Descarregando', inside.filter((t) => t.status === 'Unloading').length],
-          ['route', 'Em trânsito', transit.length],
+          ['truck', 'Total no pátio', totals?.yard ?? '—'],
+          ['parcel', 'Carregando', totals?.loading ?? '—'],
+          ['unload', 'Descarregando', totals?.unloading ?? '—'],
+          ['route', 'Em trânsito', totals?.transit ?? '—'],
         ]}
       />
       <p role="alert">{error}</p>
@@ -149,7 +129,7 @@ export default function Yard() {
               id="filter"
               aria-label="Filtrar por situação"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(e) => applyFilter(e.target.value)}
             >
               <option value="">Todas as situações</option>
               {Object.entries(statuses)
@@ -162,6 +142,7 @@ export default function Yard() {
             </select>
           )}
         </div>
+        {data && <Pagination {...data} change={setPage} />}
         <div className="row headings" aria-hidden="true">
           <span>Veículo</span>
           <span>Motorista</span>
@@ -170,19 +151,19 @@ export default function Yard() {
           <span>Ações</span>
         </div>
         <div id="yard-list" aria-live="polite">
-          {visible.map((t) => (
+          {data?.items.map((t) => (
             <Vehicle key={t.id} truck={t} open={open} />
           ))}
           {!data
             ? !error && 'Carregando veículos…'
-            : !visible.length && (
+            : !data.items.length && (
                 <div className="empty">
                   <i className="icon truck" />
                   <strong>{noMatch ? 'Nenhum resultado' : 'Nenhum veículo nesta lista'}</strong>
                   <span>
                     {noMatch
                       ? 'Revise a busca ou a situação selecionada.'
-                      : !fleet.length
+                      : !data.totals.fleet
                         ? 'Cadastre o primeiro caminhão para começar.'
                         : isYard
                           ? 'Registre uma entrada para acompanhar o veículo aqui.'

@@ -90,5 +90,8 @@ public class AppDbContext : IdentityUserContext<YardUser>
         builder.Entity<Truck>().Property<string>("PlateKey")
             .HasComputedColumnSql("upper(replace(replace(Plate, '-', ''), ' ', ''))", stored: false);
         builder.Entity<Truck>().HasIndex("PlateKey").IsUnique();
+        builder.Entity<Truck>().HasIndex(t => new { t.LastUpdate, t.Id });
+        builder.Entity<Truck>().HasIndex(t => new { t.IsInYard, t.LastUpdate, t.Id });
+        builder.Entity<Truck>().HasIndex(t => new { t.Status, t.LastUpdate, t.Id });
     }
 }

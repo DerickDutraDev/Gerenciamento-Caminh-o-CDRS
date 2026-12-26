@@ -2,6 +2,7 @@ import { BrowserRouter, useLocation, Navigate } from 'react-router';
 import { lazy, useLayoutEffect, Suspense, useState, useEffect, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { message, startSession } from './api';
+import { startUpdates } from './live';
 import { Context } from './shared';
 import { Login, Navigation, canView } from './account';
 import type { UserSession } from './model';
@@ -19,6 +20,7 @@ const screens: Record<string, ComponentType> = {
   'auditoria.html': lazy(() => import('./Audit')),
 };
 function App({ user }: { user: UserSession }) {
+  useEffect(startUpdates, []);
   const route = useLocation();
   const path = route.pathname.slice(1);
   const Screen = screens[path];

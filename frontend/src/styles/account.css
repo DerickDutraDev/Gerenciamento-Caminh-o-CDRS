@@ -318,3 +318,10 @@ dialog form > button { margin-top: 6px; }
     .workspace, dialog[open], .toast {animation:reveal .18s ease-out;}
     @keyframes reveal { from { opacity:0; translate:0 4px; } }
 }
+
+#performance {margin-top:var(--gap);}
+#performance .buttons {justify-content:space-between; margin-bottom:8px;}
+#performance h2 {margin:0;}
+#performance dl {display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(125px,1fr));margin:20px 0 0;}
+#performance dt {font-size:13px;color:var(--muted);}
+#performance dd {margin:4px 0 0;font-size:20px;font-weight:750;}

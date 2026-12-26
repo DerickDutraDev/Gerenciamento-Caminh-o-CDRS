@@ -1,3 +1,4 @@
+import { watchUpdates } from './live';
 import {
   createContext,
   useCallback,
@@ -28,8 +29,10 @@ export function useQuery<T>(key: string | null, load: (signal: AbortSignal) => P
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
   const fetchData = useEffectEvent(load);
+  const started = useRef(0);
   useEffect(() => {
     if (key === null) return;
+    started.current = Date.now();
     const controller = new AbortController();
     const { signal } = controller;
     fetchData(signal)
@@ -47,23 +50,9 @@ export function useQuery<T>(key: string | null, load: (signal: AbortSignal) => P
     return () => controller.abort();
   }, [key, revision]);
   useEffect(() => {
-    if (!poll) return;
-    const update = () => {
-      if (!document.hidden && !document.querySelector('dialog[open]')) refresh();
-    };
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === 'yard-update') update();
-    };
-    const timer = setInterval(update, 30000);
-    window.addEventListener('storage', onStorage);
-    document.addEventListener('visibilitychange', update);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('storage', onStorage);
-      document.removeEventListener('visibilitychange', update);
-    };
+    if (poll) return watchUpdates(refresh, () => started.current);
   }, [poll, refresh]);
-  return { ...(result?.key === key ? result : undefined), refresh };
+  return { ...(result?.key === key ? result : undefined), refresh, lastData: result?.data };
 }
 
 export function useAction() {
@@ -256,6 +245,7 @@ export function Search({
       <i className="icon search-icon" />
       <input
         id="search"
+        maxLength={100}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}

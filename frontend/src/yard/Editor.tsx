@@ -1,3 +1,5 @@
+import { Pagination } from './Pagination';
+import { useFleetPage } from './useFleetPage';
 import { Link, useNavigate } from 'react-router';
 import { useEffect, useState } from 'react';
 import { get, send } from '../api';
@@ -7,7 +9,7 @@ import { ActionForm, Badge, Modal, useAccount, useAction, useQuery } from '../sh
 
 export type Task =
   | { kind: 'create' }
-  | { kind: 'entry'; outside: Truck[] }
+  | { kind: 'entry' }
   | { kind: 'details' | 'movement' | 'edit' | 'plan' | 'cancel' | 'forecast' | 'cargo'; truck: Truck };
 export type Open = (task: Task) => void;
 interface Actions {
@@ -261,15 +263,10 @@ function Delay({ trip, required }: { trip?: Trip | null; required: boolean }) {
     </label>
   ) : null;
 }
-function Movement({ truck, outside, close, done, open }: Actions & { truck?: Truck; outside?: Truck[] }) {
+function Movement({ truck, close, done, open }: Actions & { truck?: Truck }) {
   const [selected, select] = useState(truck);
-  if (!truck && !outside?.length)
-    return (
-      <Modal close={close} title="Registrar entrada">
-        Nenhum caminhão disponível fora do pátio.
-        <button onClick={() => open({ kind: 'create' })}>Novo caminhão</button>
-      </Modal>
-    );
+  const outside = useFleetPage(truck ? null : 'outside');
+
   const action = truck?.isInYard ? 'saída' : truck?.status === 'InTransit' ? 'retorno' : 'entrada';
   return (
     <ActionForm
@@ -303,22 +300,58 @@ function Movement({ truck, outside, close, done, open }: Actions & { truck?: Tru
               {truck.trip?.expectedReturnAt && <small>{forecastLabel(truck.trip)}</small>}
             </p>
           ) : (
-            <label>
-              Caminhão
-              <select
-                name="truck"
-                required
-                onChange={(e) => select(outside?.find((t) => t.id === Number(e.target.value)))}
-              >
-                <option value="">Selecione a placa</option>
-                {outside?.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.plate} · {t.driverName}
-                    {t.trip ? ' · Retorno de ' + t.trip.destination : ''}
-                  </option>
+            <>
+              <label>
+                Buscar placa ou motorista
+                <input
+                  type="search"
+                  maxLength={100}
+                  value={outside.search}
+                  onChange={(e) => {
+                    select(undefined);
+                    outside.setSearch(e.target.value);
+                  }}
+                />
+              </label>
+              {outside.error && <p role="alert">{outside.error}</p>}
+              {outside.data && (
+                <Pagination
+                  {...outside.data}
+                  change={(page) => {
+                    select(undefined);
+                    outside.setPage(page);
+                  }}
+                />
+              )}
+              <label>
+                Caminhão
+                <select
+                  value={selected?.id ?? ''}
+                  name="truck"
+                  required
+                  onChange={(e) => select(outside.data?.items.find((t) => t.id === Number(e.target.value)))}
+                >
+                  <option value="">Selecione a placa</option>
+                  {outside.data?.items.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.plate} · {t.driverName}
+                      {t.trip ? ' · Retorno de ' + t.trip.destination : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {outside.data?.total === 0 &&
+                (outside.search.trim() ? (
+                  <small>Nenhum veículo encontrado fora do pátio.</small>
+                ) : (
+                  <>
+                    <small>Nenhum caminhão disponível fora do pátio.</small>
+                    <button type="button" onClick={() => open({ kind: 'create' })}>
+                      Novo caminhão
+                    </button>
+                  </>
                 ))}
-              </select>
-            </label>
+            </>
           )}
           {selected && !selected.isInYard && (
             <Delay key={selected.id} trip={selected.trip} required={error?.code === 'delay_reason'} />
@@ -333,7 +366,7 @@ export function Editor({ task, ...actions }: Actions & { task: Task }) {
   const { close, done } = actions;
   const [operationId] = useState(() => crypto.randomUUID());
   if (task.kind === 'create') return <TruckForm {...actions} />;
-  if (task.kind === 'entry') return <Movement {...actions} outside={task.outside} />;
+  if (task.kind === 'entry') return <Movement {...actions} />;
   const t = task.truck;
   const path = 'trucks/' + t.id + '/trips';
   const tripPath = path + '/' + t.trip?.id;

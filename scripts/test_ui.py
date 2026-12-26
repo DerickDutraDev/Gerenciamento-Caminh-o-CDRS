@@ -152,6 +152,11 @@ def round_trip(page, vehicle):
     expect(vehicle).not_to_contain_text("Carregando")
     page.reload()
     expect(vehicle).to_contain_text("Santos")
+    page.locator("#entry").click()
+    page.locator('dialog input[type=search]').fill("abc-1d23")
+    page.locator('dialog select[name=truck]').select_option(index=1)
+    expect(page.locator('dialog select[name=truck] option:checked')).to_contain_text("ABC1D23")
+    page.locator("#close").click()
     vehicle.get_by_role("button", name="Retorno", exact=True).click()
     submit(page)
     expect(vehicle).to_have_count(0)
@@ -239,6 +244,7 @@ def check_maintenance(page):
 
 def check_roles(page):
     page.locator('a[href="/admin.html"]').click()
+    expect(page.locator("#performance")).to_contain_text("Tempo médio")
     page.locator("#settings [name=name]").fill("CD Campinas")
     page.locator("#settings button").click()
     expect(page.locator(".site")).to_contain_text("CD Campinas")
@@ -288,7 +294,15 @@ def main():
         expect(page.locator("#logout")).to_be_visible()
         check_navigation(page)
         start = page.evaluate("performance.timeOrigin")
+        observer = browser.new_page(locale="pt-BR")
+        observer.context.add_cookies(page.context.cookies())
+        with observer.expect_websocket() as live:
+            observer.goto(url + "/patio.html")
+        assert "/live" in live.value.url
+        expect(observer.locator("#yard-list .empty")).to_be_visible()
         vehicle = register_fleet(page)
+        expect(observer.locator("#yard-list")).to_contain_text("ABC1D23", timeout=8000)
+        observer.close()
         assert page.evaluate("performance.timeOrigin") == start
         round_trip(page, vehicle)
         check_report(page)

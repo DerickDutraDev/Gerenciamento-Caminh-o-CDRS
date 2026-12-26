@@ -23,6 +23,8 @@ builder.Services.AddControllersWithViews(options =>
         opts.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSingleton<ApiMetrics>();
+builder.Services.AddSignalR();
 builder.Services.AddSwaggerGen();
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -59,7 +61,12 @@ if (Directory.Exists(assets))
         FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(assets)
     });
 }
-app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), ApiProblems.Configure);
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
+{
+    api.UseMiddleware<MeasureApi>();
+    ApiProblems.Configure(api);
+    api.UseMiddleware<YardChanges>();
+});
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -91,6 +98,8 @@ app.MapGet("/manutencao.html", Page).RequireAuthorization();
 app.MapGet("/relatorios.html", Page).RequireAuthorization();
 app.MapGet("/auditoria.html", Page).RequireAuthorization("Admin");
 app.MapGet("/admin.html", Page).RequireAuthorization("Admin");
+app.MapGet("/api/admin/performance", (ApiMetrics metrics) => metrics.Snapshot()).RequireAuthorization("Admin");
+app.MapHub<YardHub>("/live", options => options.CloseOnAuthenticationExpiration = true).RequireAuthorization();
 app.MapControllers().RequireAuthorization();
 
 app.Run();
