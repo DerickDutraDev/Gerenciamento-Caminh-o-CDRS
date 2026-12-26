@@ -1,4 +1,6 @@
 .git
+frontend/node_modules
+TruckYard/Pages/ui
 **/bin
 **/obj
 **/*.db*

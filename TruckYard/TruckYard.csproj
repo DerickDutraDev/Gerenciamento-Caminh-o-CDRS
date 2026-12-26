@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Pages/**/*.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Pages/ui/**/*" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="tests\**" />
     <Compile Remove="tests\**" />
     <EmbeddedResource Remove="tests\**" />

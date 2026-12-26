@@ -1,0 +1,231 @@
+import { useState } from 'react';
+import { get } from '../api';
+import { dateField, duration, number, percent, period } from '../format';
+import { Metrics, useQuery } from '../shared';
+import { results, type Report, type Dispatch, type Range } from './types';
+import History from './History';
+import { exportActivity } from './csv';
+import '../styles/reports.css';
+
+function preset(days: number) {
+  const date = new Date();
+  const last = dateField(date);
+  date.setDate(date.getDate() - days + 1);
+  return { first: dateField(date), last };
+}
+function Summary({ dispatch: d }: { dispatch: Dispatch }) {
+  return (
+    <div className="dispatch">
+      <section className="box" id="occupancy">
+        <h2>Ocupação na saída</h2>
+        <strong id="utilization">{percent(d.occupancyPercent)}</strong>
+        <div className="bar" aria-hidden="true">
+          <span style={{ width: (d.occupancyPercent ?? 0) + '%' }} />
+        </div>
+        <p id="weights">
+          {d.measuredExits
+            ? number.format(d.loadedKg) + ' kg de ' + number.format(d.capacityKg) + ' kg disponíveis'
+            : 'Sem medição de capacidade'}
+        </p>
+        <small id="coverage">
+          Saídas com medição · {d.measuredExits} de {d.departures.length}
+        </small>
+      </section>
+      <section className="box" id="deliveryStats">
+        <h2>Resultado das entregas</h2>
+        <small id="totalCargo">
+          {d.deliveries.total
+            ? 'Cargas das viagens iniciadas no período · ' + d.deliveries.total
+            : 'Nenhuma carga vinculada a saídas no período.'}
+        </small>
+        <div className="bar" id="distribution" aria-hidden="true">
+          {results.map(([key]) => (
+            <span key={key} className={key} style={{ flexGrow: d.deliveries[key] }} />
+          ))}
+        </div>
+        <div id="outcomes">
+          {results.map(([key, label]) => (
+            <div className={key} key={key}>
+              <small>{label}</small>
+              <b>{percent(d.deliveries[`${key}Percent`])}</b> · {d.deliveries[key]}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+function Time({ value, count, label }: { value: number | null; count: number; label: string }) {
+  return (
+    <td data-label={label}>
+      {duration(value)}
+      {!!count && <small>{count === 1 ? '1 medição' : count + ' medições'}</small>}
+    </td>
+  );
+}
+function Results({ report: { total: t, dispatch, vehicles }, range }: { report: Report; range: Range }) {
+  return (
+    <div id="results">
+      <Metrics
+        items={[
+          ['enter', 'Entradas', t.entries],
+          ['exit', 'Saídas', t.exits],
+          ['truck', 'Média no pátio', duration(t.averageYardSeconds)],
+          ['parcel', 'Média de carga', duration(t.averageLoadingSeconds)],
+        ]}
+      />
+      <Summary dispatch={dispatch} />
+      <History departures={dispatch.departures} range={range} />
+      <section className="box" id="activity">
+        <div className="heading">
+          <h2>Atividade por veículo</h2>
+          <small id="counts">
+            {t.stays === 1 ? '1 permanência' : t.stays + ' permanências'} ·{' '}
+            {t.loads === 1 ? '1 carregamento' : t.loads + ' carregamentos'}
+          </small>
+          <button
+            id="export"
+            className="secondary"
+            disabled={!vehicles.length}
+            onClick={() => exportActivity(vehicles, range.first, range.last)}
+          >
+            <i className="icon report" />
+            CSV por veículo
+          </button>
+        </div>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Placa</th>
+                <th>Entradas</th>
+                <th>Saídas</th>
+                <th>Permanência média</th>
+                <th>Carga média</th>
+                <th>Retornos</th>
+                <th>Atrasos¹</th>
+              </tr>
+            </thead>
+            <tbody>
+              {vehicles.map((v) => (
+                <tr key={v.plate}>
+                  <td>{v.plate}</td>
+                  <td data-label="Entradas">{v.entries}</td>
+                  <td data-label="Saídas">{v.exits}</td>
+                  <Time label="Permanência média" value={v.averageYardSeconds} count={v.stays} />
+                  <Time label="Carga média" value={v.averageLoadingSeconds} count={v.loads} />
+                  <td data-label="Retornos">{v.returns}</td>
+                  <td data-label="Atrasos¹" className={v.lateReturns ? 'danger' : ''}>
+                    {v.forecasts ? v.lateReturns + ' de ' + v.forecasts : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!vehicles.length && <div className="empty">Nenhuma atividade registrada neste período.</div>}
+        <div className="notes">
+          <p>
+            As médias consideram a duração completa das atividades encerradas no período. O traço indica falta
+            de medições.
+          </p>
+          <p>¹ Retornos em atraso sobre o total de retornos com previsão.</p>
+        </div>
+      </section>
+    </div>
+  );
+}
+export default function Reports() {
+  const [draft, setDraft] = useState(() => preset(7));
+  const [days, setDays] = useState(7);
+  const [range, setRange] = useState(draft);
+  const [revision, change] = useState(0);
+  function apply(next: Range) {
+    setRange(next);
+    change((v) => v + 1);
+  }
+  const { data, error } = useQuery(String(revision), async (signal) => {
+    const query = new URLSearchParams(period(range.first, range.last));
+    return get<Report>('dashboard/report?' + query, signal);
+  });
+  return (
+    <main className="workspace">
+      <title>Relatórios · TruckYard</title>
+      <header className="page-header">
+        <div>
+          <h1>Relatório da operação</h1>
+          <small id="period" role="status">
+            {data
+              ? range.first.split('-').reverse().join('/') +
+                ' a ' +
+                range.last.split('-').reverse().join('/') +
+                ' · hora local'
+              : error
+                ? ''
+                : 'Consultando…'}
+          </small>
+        </div>
+        <a href="/dashboard.html">Ver painel ao vivo →</a>
+      </header>
+      <form
+        className="box"
+        id="range"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply(draft);
+        }}
+      >
+        <label>
+          De
+          <input
+            type="date"
+            name="start"
+            required
+            value={draft.first}
+            onChange={(e) => {
+              setDays(0);
+              setDraft({ ...draft, first: e.target.value });
+            }}
+          />
+        </label>
+        <label>
+          Até
+          <input
+            type="date"
+            name="end"
+            required
+            value={draft.last}
+            onChange={(e) => {
+              setDays(0);
+              setDraft({ ...draft, last: e.target.value });
+            }}
+          />
+        </label>
+        <button>Consultar</button>
+        <div className="buttons">
+          {[1, 7, 30].map((n) => (
+            <button
+              className="plain"
+              type="button"
+              key={n}
+              data-days={n}
+              aria-pressed={n === days}
+              onClick={() => {
+                const next = preset(n);
+                setDays(n);
+                setDraft(next);
+                apply(next);
+              }}
+            >
+              {n === 1 ? 'Hoje' : n + ' dias'}
+            </button>
+          ))}
+        </div>
+      </form>
+      <p id="notice" role="alert">
+        {error}
+      </p>
+      {data && <Results report={data} range={range} />}
+    </main>
+  );
+}
