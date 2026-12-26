@@ -128,6 +128,20 @@ O **Painel** destaca as viagens que passaram da previsão e ainda não retornara
 
 Em **Relatórios**, escolha as datas inicial e final ou os atalhos de hoje, 7 e 30 dias. As datas incluem os dois dias no fuso do navegador. Entradas e saídas contam na data do movimento. As médias incluem a duração inteira de cada permanência e carregamento encerrado no período. Atrasos comparam o retorno efetivo à última previsão registrada. O CSV traz os resultados por placa com durações em segundos.
 
+### Ocupação e entregas
+
+Em **Painel → Relatórios por período**, os indicadores de expedição consideram a data da saída. A API `GET /api/dashboard/report?from=…&until=…` recebe os instantes de início inclusivo e fim exclusivo e devolve o resumo em `dispatch`.
+
+| Indicador | Como interpretar |
+| --- | --- |
+| Ocupação na saída | Soma dos pesos transportados dividida pela soma das capacidades das saídas medidas. Uma saída com 100 kg de 100 kg e outra vazia de 900 kg resultam em 10% de ocupação. A conta inclui cargas avulsas a bordo. |
+| Entregas | Cada carga vinculada a uma viagem que saiu no período conta uma vez, independentemente de quantas NF-e possui. O painel mostra a participação de completas, parciais, recusas, devoluções e pendentes no total de cargas vinculadas. |
+| Pendências | Uma carga sem resultado permanece pendente mesmo após o retorno. Registrar a entrega depois atualiza o período da saída. Cargas avulsas, viagens planejadas e canceladas ficam fora dos percentuais de entrega. |
+
+O traço indica que faltam medições. Em **Histórico de saídas**, filtre por veículo e motorista e clique na rota para abrir a viagem e seus documentos. Os filtros se aplicam ao histórico e ao **CSV de saídas**, que inclui todas as páginas filtradas. O resumo do período e o **CSV por veículo** mantêm a visão geral da operação.
+
+![Relatório com dados de demonstração, 12 saídas, 76% de ocupação e 24 cargas por resultado de entrega](docs/indicadores.png)
+
 ## Auditoria da operação
 
 Em **Auditoria**, o administrador pode filtrar por placa atual ou anterior, responsável, número da viagem e período. Abra um evento para conferir o horário, os valores anteriores e novos e a justificativa, quando houver. O atalho nos detalhes de um caminhão acompanha o veículo pelo identificador, inclusive após uma mudança de placa.
@@ -148,9 +162,12 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 | EF Core e SQLite em volume persistente | Simplificam a instalação em uma unidade. O SQLite serializa as escritas. Uma expansão para várias instâncias exigiria rever o banco e o armazenamento de anexos. |
 | Chave de placa calculada e dois índices únicos | [PlateKey](TruckYard/Data/AppDbContext.cs) ignora hífens, espaços e diferenças de caixa. O índice parcial de viagens usa `TruckId` quando `CompletedAt` e `CancelledAt` são nulos. As restrições continuam valendo para gravações diretas no SQLite. |
 | Conferência da viagem dentro da transação | A interface envia `expectedTripId` nas alterações de situação, movimentações, cargas e anexos. Zero significa que o operador viu o caminhão sem viagem. O campo é obrigatório para cargas e anexos. Nas movimentações e edições do caminhão, clientes anteriores podem omiti-lo. |
+| Dados preservados na saída | A mesma transação registra a placa, o motorista e seu identificador, a viagem, o peso validado e a capacidade. O [relatório de expedição](TruckYard/Data/DispatchReport.cs) mantém os valores após edições de cadastro e distingue motoristas homônimos. |
 | Anexos fora da pasta pública | O servidor gera um nome de armazenamento independente do nome original. O download exige autenticação. Se a gravação for recusada, a aplicação remove o arquivo recém-enviado. Para restaurar o sistema, preserve juntos os volumes `dados` e `notas`. |
 
 ### Atualização de bases antigas
+
+A migração de expedição vincula uma saída antiga à viagem apenas quando há uma correspondência única por veículo e horário de partida. Quando disponível, usa o nome do motorista registrado na viagem. Sem identificador histórico, a saída aparece em **Sem identificação**. A placa atual identifica movimentos antigos sem placa preservada. Saídas sem peso ou capacidade registrados ficam fora da taxa de ocupação.
 
 Antes de atualizar uma base existente, salve uma cópia dos volumes e confira se há placas equivalentes. A consulta abaixo pode ser executada no SQLite da versão anterior.
 
@@ -182,6 +199,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
+| Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
 | Docker e navegador | Sessão, persistência entre requisições, edição da placa, importação de XML, anexos e entrega parcial após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
 A CI trata os avisos das regras recomendadas do .NET 10 como erros e verifica a sintaxe dos módulos JavaScript. Para executar a análise de C# com Docker, use o comando abaixo.
