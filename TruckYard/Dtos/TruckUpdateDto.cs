@@ -1,6 +1,6 @@
 namespace TruckYard.Dtos;
 
-public class TruckUpdateDto
+public class TruckUpdateDto : ITruckExpectation
 {
     public Guid? ExpectedVersion { get; set; }
     public string? Plate { get; set; }

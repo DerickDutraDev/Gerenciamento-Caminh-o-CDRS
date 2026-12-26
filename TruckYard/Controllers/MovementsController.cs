@@ -11,7 +11,7 @@ namespace TruckYard.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class MovementsController(AppDbContext db, TruckService service) : ControllerBase
+public class MovementsController(AppDbContext db, MovementService service) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int? limit = null)
