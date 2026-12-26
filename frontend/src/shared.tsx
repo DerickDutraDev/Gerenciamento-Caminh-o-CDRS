@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
   useEffectEvent,
@@ -90,7 +91,7 @@ export function Modal({
   id?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     const trigger = document.activeElement;
     dialog.showModal();
@@ -143,12 +144,14 @@ export function ActionForm({
   close,
   label,
   onSave,
+  saveDisabled = false,
   children,
   id,
 }: {
   title: string;
   close: () => void;
   label: string;
+  saveDisabled?: boolean;
   onSave: (values: Fields) => Promise<unknown>;
   children: ReactNode | ((error?: ApiError) => ReactNode);
   id?: string;
@@ -159,6 +162,7 @@ export function ActionForm({
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (saveDisabled) return;
           const data = fields(e.currentTarget);
           void run(() => onSave(data));
         }}
@@ -171,7 +175,7 @@ export function ActionForm({
           <button type="button" className="secondary" onClick={close} disabled={busy}>
             Cancelar
           </button>
-          <button type="submit" disabled={busy}>
+          <button type="submit" disabled={busy || saveDisabled}>
             {busy ? (
               <>
                 <span className="spinner" aria-hidden="true" />
