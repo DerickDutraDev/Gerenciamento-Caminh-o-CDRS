@@ -244,3 +244,16 @@
     }
   }
 }
+
+.op-search small {
+  grid-column: 1/-1;
+}
+@media (max-width: 480px) {
+  .op-filters .op-filter {
+    grid-template-rows: minmax(36px, auto) auto;
+    align-content: space-between;
+  }
+  .op-filters .op-filter span {
+    align-self: start;
+  }
+}

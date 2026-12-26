@@ -8,6 +8,7 @@ import { Login, Navigation, canView } from './account';
 import type { UserSession } from './model';
 import './styles/theme.css';
 import './styles/account.css';
+import './styles/quick-search.css';
 
 const Fleet = lazy(() => import('./fleet/Fleet'));
 const screens: Record<string, ComponentType> = {

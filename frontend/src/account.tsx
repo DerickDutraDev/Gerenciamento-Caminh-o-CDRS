@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router';
+import { QuickSearch } from './operations/QuickSearch';
 import { ThemeButton } from './Theme';
 import { useRef, useEffect, useState } from 'react';
 import { send } from './api';
@@ -103,7 +104,7 @@ export function Login({ setup }: { setup: boolean }) {
 
 const links = [
   ['patio.html', 'grid', 'Pátio'],
-  ['operacao.html', 'search-icon', 'Pendências'],
+  ['operacao.html', 'checklist', 'Pendências'],
   ['patio.html#transito', 'route', 'Em trânsito'],
   ['patio.html#frota', 'truck', 'Frota'],
   ['motoristas.html', 'person', 'Motoristas'],
@@ -168,6 +169,7 @@ export function Navigation() {
         <i aria-hidden="true" className="icon building" />
         <strong>{yard}</strong>
       </div>
+      <QuickSearch />
       <div id="navigation" className="navlinks" data-expanded={expanded}>
         {links
           .filter(([path]) => canView(path, role))
