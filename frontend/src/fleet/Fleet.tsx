@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router';
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { get, notifyChange } from '../api';
 import { matchesPlate } from '../format';
@@ -6,27 +7,6 @@ import { Metrics, Refresh, Search, useAccount, useQuery } from '../shared';
 import { DriverDialog, ServiceDialog, type Task } from './Forms';
 import '../styles/fleet.css';
 
-const driversPage = location.pathname === '/motoristas.html';
-const title = driversPage ? 'Motoristas' : 'Manutenção';
-const columns = driversPage
-  ? ['Motorista', 'Caminhão', 'Validade da CNH', 'Situação', 'Ações']
-  : ['Veículo', 'Hodômetro', 'Próxima revisão', 'Situação', 'Ações'];
-const options = driversPage
-  ? {
-      '': 'Todas as situações',
-      Expiring: 'A vencer',
-      Expired: 'Vencida',
-      Missing: 'Sem validade',
-      Free: 'Sem vínculo',
-    }
-  : {
-      '': 'Toda a frota',
-      Active: 'Em manutenção',
-      Due: 'Revisão vencida',
-      Soon: 'Revisão próxima',
-      Missing: 'Sem programação',
-    };
-const params = new URLSearchParams(location.search);
 const labels = {
   Valid: ['Em dia', 'InTransit'],
   Expiring: ['A vencer', 'Loading'],
@@ -52,6 +32,29 @@ interface Row {
 }
 
 export default function Fleet() {
+  const location = useLocation();
+  const driversPage = location.pathname === '/motoristas.html';
+  const title = driversPage ? 'Motoristas' : 'Manutenção';
+  const columns = driversPage
+    ? ['Motorista', 'Caminhão', 'Validade da CNH', 'Situação', 'Ações']
+    : ['Veículo', 'Hodômetro', 'Próxima revisão', 'Situação', 'Ações'];
+  const options = driversPage
+    ? {
+        '': 'Todas as situações',
+        Expiring: 'A vencer',
+        Expired: 'Vencida',
+        Missing: 'Sem validade',
+        Free: 'Sem vínculo',
+      }
+    : {
+        '': 'Toda a frota',
+        Active: 'Em manutenção',
+        Due: 'Revisão vencida',
+        Soon: 'Revisão próxima',
+        Missing: 'Sem programação',
+      };
+  const params = new URLSearchParams(location.search);
+
   const { session, toast } = useAccount();
   const editable = session.role !== 'Gestor';
   const [task, setTask] = useState<Task>();

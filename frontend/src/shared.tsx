@@ -103,8 +103,17 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
+    const trigger = document.activeElement;
     dialog.showModal();
-    return () => dialog.close();
+    dialog
+      .querySelector<HTMLElement>(
+        'input:not(:disabled, [readonly], [type=hidden]),select:not(:disabled),textarea:not(:disabled, [readonly])'
+      )
+      ?.focus();
+    return () => {
+      dialog.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog
@@ -169,9 +178,21 @@ export function ActionForm({
         <p role="alert" id="error">
           {error?.message}
         </p>
-        <button type="submit" disabled={busy}>
-          {label}
-        </button>
+        <div className="form-actions">
+          <button type="button" className="secondary" onClick={close} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={busy}>
+            {busy ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                Salvando…
+              </>
+            ) : (
+              label
+            )}
+          </button>
+        </div>
       </form>
     </Modal>
   );

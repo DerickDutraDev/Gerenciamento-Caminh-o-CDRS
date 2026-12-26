@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import { useState } from 'react';
 import { get, notifyChange } from '../api';
 import { elapsed, fleetWarnings, forecastLabel, matchesPlate, overdue, timing } from '../format';
@@ -7,9 +8,10 @@ import { Editor, Departure, type Task, type Open } from './Editor';
 import '../styles/patio.css';
 
 function Primary({ truck: t, open }: { truck: Truck; open: Open }) {
+  const navigate = useNavigate();
   if (t.status === 'Maintenance' || (t.isInYard && t.serviceState === 'Due'))
     return (
-      <button className="secondary" onClick={() => location.assign('/manutencao.html?id=' + t.id)}>
+      <button className="secondary" onClick={() => navigate('/manutencao.html?id=' + t.id)}>
         Manutenção
       </button>
     );
@@ -61,6 +63,7 @@ function Vehicle({ truck: t, open }: { truck: Truck; open: Open }) {
   );
 }
 export default function Yard() {
+  const navigate = useNavigate();
   const { hash, toast } = useAccount();
   const [task, open] = useState<Task>();
   const [search, setSearch] = useState('');
@@ -87,7 +90,7 @@ export default function Yard() {
     if (task?.kind === 'create') {
       setSearch('');
       setFilter('');
-      location.hash = 'frota';
+      navigate('/patio.html#frota');
     }
     open(undefined);
     notifyChange();

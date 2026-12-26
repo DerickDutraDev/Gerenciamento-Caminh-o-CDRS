@@ -50,6 +50,23 @@ def submit(page):
     expect(page.locator("dialog")).to_be_hidden()
 
 
+def check_navigation(page):
+    theme = page.locator("#account .theme-toggle")
+    theme.click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    page.reload()
+    expect(theme).to_have_attribute("aria-pressed", "true")
+    page.set_viewport_size({"width": 390, "height": 844})
+    menu = page.get_by_role("button", name="Abrir menu")
+    menu.click()
+    expect(page.locator("#navigation")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_focused()
+    expect(page.locator("#navigation")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+
 def register_fleet(page):
     page.locator('a[href="/motoristas.html"]').click()
     page.locator("#create").click()
@@ -143,6 +160,8 @@ def round_trip(page, vehicle):
     expect(vehicle.get_by_role("button", name="Planejar viagem")).to_be_visible()
 
     page.locator('a[href="/dashboard.html"]').click()
+    page.locator("#distribution .InYard").click()
+    expect(page.locator("#scope")).to_have_value("InYard")
     page.locator(".truck-item").filter(has_text="ABC1D23").click()
     expect(page.locator("#trip option:checked")).to_contain_text("Concluída")
     expect(page.locator("#nfeArea a")).to_have_count(3)
@@ -164,6 +183,12 @@ def check_report(page):
     expect(page.locator("#utilization")).to_have_text("20%")
     expect(page.locator("#outcomes .partial")).to_contain_text("100%")
     expect(page.locator("#outcomes .pending")).to_contain_text("0%")
+    partial = page.locator("#outcomes .partial")
+    partial.focus()
+    page.keyboard.press("Enter")
+    expect(partial).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#historyCount")).to_contain_text("Parciais")
+    expect(page.locator("#outcomes .pending")).to_be_disabled()
     page.locator("#vehicle").select_option(index=1)
     page.locator("#driver").select_option(index=1)
     row = page.locator("#dispatchHistory tbody tr")
@@ -176,6 +201,10 @@ def check_report(page):
         data = list(csv.DictReader(file, delimiter=";"))
     assert len(data) == 1 and data[0]["Placa"] == "ABC1D23"
     assert data[0]["Ocupação (%)"] == "20" and data[0]["Parciais"] == "1"
+    page.get_by_role("button", name="Limpar filtros").click()
+    expect(partial).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#vehicle")).to_have_value("")
+    expect(page.locator("#driver")).to_have_value("")
     row.get_by_role("link").click()
     expect(page.locator("#trip option:checked")).to_contain_text("Santos")
     expect(page.locator("#cargos")).to_contain_text("Parcial")
@@ -233,6 +262,8 @@ def check_roles(page):
     page.locator("#login button").click()
     expect(page.locator("h1")).to_have_text("Painel da operação")
     expect(page.locator('nav a[href="/admin.html"], nav a[href="/patio.html"]')).to_have_count(0)
+    page.locator("#distribution .InYard").click()
+    expect(page.locator("#scope")).to_have_value("InYard")
     page.locator(".truck-item").filter(has_text="ABC1D23").click()
     expect(page.locator("#cargos")).to_contain_text("Parcial")
     expect(page.locator(".upload-row")).to_have_count(0)
@@ -248,13 +279,17 @@ def main():
         page.set_default_timeout(10000)
         errors = []
         page.on("pageerror", lambda error: errors.append(error.message))
+        page.emulate_media(color_scheme="light")
         page.goto(url)
         page.locator("[name=code]").fill(code)
         page.locator("[name=username]").fill("admin")
         page.locator("[name=password]").fill("Ty1" + secrets.token_hex(16))
         page.locator("#login button").click()
         expect(page.locator("#logout")).to_be_visible()
+        check_navigation(page)
+        start = page.evaluate("performance.timeOrigin")
         vehicle = register_fleet(page)
+        assert page.evaluate("performance.timeOrigin") == start
         round_trip(page, vehicle)
         check_report(page)
         check_maintenance(page)

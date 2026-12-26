@@ -1,8 +1,10 @@
+import { Link } from 'react-router';
 import { useState } from 'react';
 import { get } from '../api';
 import { dateField, duration, number, percent, period } from '../format';
 import { Metrics, useQuery } from '../shared';
-import { results, type Report, type Dispatch, type Range } from './types';
+import { results, type Report, type Result, type Dispatch, type Range } from './types';
+import Breakdown from '../Breakdown';
 import History from './History';
 import { exportActivity } from './csv';
 import '../styles/reports.css';
@@ -13,11 +15,27 @@ function preset(days: number) {
   date.setDate(date.getDate() - days + 1);
   return { first: dateField(date), last };
 }
-function Summary({ dispatch: d }: { dispatch: Dispatch }) {
+const colors: Record<Result, string> = {
+  delivered: '#0caa87',
+  partial: '#ecab32',
+  refused: '#db5970',
+  returned: '#916adc',
+  pending: '#91a3bb',
+};
+function Summary({
+  dispatch: d,
+  selected,
+  select,
+}: {
+  dispatch: Dispatch;
+  selected?: Result;
+  select: (key?: Result) => void;
+}) {
   return (
     <div className="dispatch">
       <section className="box" id="occupancy">
         <h2>Ocupação na saída</h2>
+        <small>Peso embarcado sobre a capacidade medida</small>
         <strong id="utilization">{percent(d.occupancyPercent)}</strong>
         <div className="bar" aria-hidden="true">
           <span style={{ width: (d.occupancyPercent ?? 0) + '%' }} />
@@ -27,30 +45,43 @@ function Summary({ dispatch: d }: { dispatch: Dispatch }) {
             ? number.format(d.loadedKg) + ' kg de ' + number.format(d.capacityKg) + ' kg disponíveis'
             : 'Sem medição de capacidade'}
         </p>
+        {d.measuredExits > 0 && (
+          <div className="spare">
+            <span>Capacidade livre</span>
+            <b>{number.format(d.capacityKg - d.loadedKg)} kg</b>
+          </div>
+        )}
         <small id="coverage">
           Saídas com medição · {d.measuredExits} de {d.departures.length}
         </small>
       </section>
       <section className="box" id="deliveryStats">
-        <h2>Resultado das entregas</h2>
+        <div className="chart-heading">
+          <h2>Resultado das entregas</h2>
+          {selected && (
+            <button className="secondary reset-filter" onClick={() => select()}>
+              Limpar resultado
+            </button>
+          )}
+        </div>
         <small id="totalCargo">
           {d.deliveries.total
-            ? 'Cargas das viagens iniciadas no período · ' + d.deliveries.total
+            ? 'Escolha um resultado para filtrar as saídas.'
             : 'Nenhuma carga vinculada a saídas no período.'}
         </small>
-        <div className="bar" id="distribution" aria-hidden="true">
-          {results.map(([key]) => (
-            <span key={key} className={key} style={{ flexGrow: d.deliveries[key] }} />
-          ))}
-        </div>
-        <div id="outcomes">
-          {results.map(([key, label]) => (
-            <div className={key} key={key}>
-              <small>{label}</small>
-              <b>{percent(d.deliveries[`${key}Percent`])}</b> · {d.deliveries[key]}
-            </div>
-          ))}
-        </div>
+        <Breakdown
+          id="outcomes"
+          unit="Cargas"
+          selected={selected}
+          onChange={select}
+          items={results.map(([key, label]) => ({
+            key,
+            label,
+            color: colors[key],
+            count: d.deliveries[key],
+            share: d.deliveries[`${key}Percent`],
+          }))}
+        />
       </section>
     </div>
   );
@@ -64,6 +95,7 @@ function Time({ value, count, label }: { value: number | null; count: number; la
   );
 }
 function Results({ report: { total: t, dispatch, vehicles }, range }: { report: Report; range: Range }) {
+  const [result, setResult] = useState<Result>();
   return (
     <div id="results">
       <Metrics
@@ -74,8 +106,13 @@ function Results({ report: { total: t, dispatch, vehicles }, range }: { report: 
           ['parcel', 'Média de carga', duration(t.averageLoadingSeconds)],
         ]}
       />
-      <Summary dispatch={dispatch} />
-      <History departures={dispatch.departures} range={range} />
+      <Summary dispatch={dispatch} selected={result} select={setResult} />
+      <History
+        departures={dispatch.departures}
+        range={range}
+        result={result}
+        clearResult={() => setResult(undefined)}
+      />
       <section className="box" id="activity">
         <div className="heading">
           <h2>Atividade por veículo</h2>
@@ -165,7 +202,7 @@ export default function Reports() {
                 : 'Consultando…'}
           </small>
         </div>
-        <a href="/dashboard.html">Ver painel ao vivo →</a>
+        <Link to="/dashboard.html">Ver painel ao vivo →</Link>
       </header>
       <form
         className="box"

@@ -1,9 +1,11 @@
-import { lazy, Suspense, useState, useEffect, type ComponentType } from 'react';
+import { BrowserRouter, useLocation, Navigate } from 'react-router';
+import { lazy, useLayoutEffect, Suspense, useState, useEffect, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { message, startSession } from './api';
 import { Context } from './shared';
 import { Login, Navigation, canView } from './account';
 import type { UserSession } from './model';
+import './styles/theme.css';
 import './styles/account.css';
 
 const Fleet = lazy(() => import('./fleet/Fleet'));
@@ -16,33 +18,50 @@ const screens: Record<string, ComponentType> = {
   'admin.html': lazy(() => import('./Admin')),
   'auditoria.html': lazy(() => import('./Audit')),
 };
-function App({ user, Screen }: { user: UserSession; Screen: ComponentType }) {
+function App({ user }: { user: UserSession }) {
+  const route = useLocation();
+  const path = route.pathname.slice(1);
+  const Screen = screens[path];
+  const home = user.role === 'Gestor' ? '/dashboard.html' : '/patio.html';
+  const section = path.split('.')[0];
   const [yard, setYard] = useState(user.yard);
-  const [hash, setHash] = useState(location.hash);
+
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
-  useEffect(() => {
-    const change = () => setHash(location.hash);
-    window.addEventListener('hashchange', change);
-    return () => window.removeEventListener('hashchange', change);
-  }, []);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    if (route.key !== 'default') document.getElementById('content-start')?.focus({ preventScroll: true });
+  }, [route.key]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(undefined), 4200);
     return () => clearTimeout(timer);
   }, [notice]);
+  if (!Object.hasOwn(screens, path) || !canView(path, user.role)) return <Navigate replace to={home} />;
   return (
     <Context.Provider
       value={{
         session: { ...user, yard },
-        hash,
+        hash: route.hash,
         setYard,
         toast: (text, error = false) => setNotice({ text, error }),
       }}
     >
+      <a
+        className="skip"
+        href="#content-start"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('content-start')?.focus();
+        }}
+      >
+        Ir para o conteúdo
+      </a>
       <Navigation />
-      <Suspense fallback={<main className="workspace">Carregando…</main>}>
-        <Screen key={hash} />
-      </Suspense>
+      <div className={'view-' + section} tabIndex={-1} id="content-start">
+        <Suspense fallback={<main className="workspace">Carregando…</main>}>
+          <Screen key={route.key} />
+        </Suspense>
+      </div>
       {notice && (
         <div role="status" className={'toast' + (notice.error ? ' error' : '')}>
           {notice.text}
@@ -64,10 +83,9 @@ async function start() {
   const home = session.role === 'Gestor' ? '/dashboard.html' : '/patio.html';
   if (!Object.hasOwn(screens, path) || !canView(path, session.role)) return location.replace(home);
   root.render(
-    <App
-      user={{ ...session, username: session.username, role: session.role, yard: session.yard ?? '' }}
-      Screen={screens[path]}
-    />
+    <BrowserRouter>
+      <App user={{ ...session, username: session.username, role: session.role, yard: session.yard ?? '' }} />
+    </BrowserRouter>
   );
 }
 window.addEventListener('pageshow', (e) => {

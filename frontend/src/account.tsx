@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { Link, useLocation } from 'react-router';
+import { ThemeButton } from './Theme';
+import { useRef, useEffect, useState } from 'react';
 import { send } from './api';
 import { ActionForm, fields, useAccount, useAction } from './shared';
 import type { Role } from './model';
@@ -43,12 +45,16 @@ export function Login({ setup }: { setup: boolean }) {
   return (
     <div className="account login">
       <title>Entrar · TruckYard</title>
+      <ThemeButton />
       <main className="box">
         <div className="brand-name">
-          <i className="icon truck" />
+          <i aria-hidden="true" className="icon truck" />
           TruckYard
         </div>
         <h1 id="heading">{setup ? 'Primeiro acesso' : 'Entrar'}</h1>
+        <p className="intro">
+          {setup ? 'Configure a conta que vai administrar a unidade.' : 'Acesse a operação da sua unidade.'}
+        </p>
         <form
           id="login"
           onSubmit={(event) => {
@@ -85,7 +91,7 @@ export function Login({ setup }: { setup: boolean }) {
             />
           </label>
           {setup && <small>{passwordHint}</small>}
-          <button disabled={busy}>{setup ? 'Criar administrador' : 'Entrar'}</button>
+          <button disabled={busy}>{busy ? 'Aguarde…' : setup ? 'Criar administrador' : 'Entrar'}</button>
         </form>
         <p role="alert" id="notice">
           {error?.message}
@@ -115,30 +121,64 @@ export function Navigation() {
     session: { username, role, yard },
     hash,
   } = useAccount();
+  const current = useLocation();
+  const [expanded, expand] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null);
+  useEffect(() => expand(false), [current.key]);
   const [editing, setEditing] = useState(false);
   const { busy, error, run } = useAction();
   return (
-    <nav id="account" aria-label="Navegação principal">
-      <a className="brand" href="/">
-        <i className="icon truck" />
+    <nav
+      id="account"
+      aria-label="Navegação principal"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && expanded) {
+          expand(false);
+          menu.current?.focus();
+        }
+      }}
+    >
+      <button
+        className="menu"
+        ref={menu}
+        aria-expanded={expanded}
+        aria-controls="navigation"
+        aria-label={expanded ? 'Fechar menu' : 'Abrir menu'}
+        onClick={() => expand((v) => !v)}
+      >
+        <svg
+          aria-hidden="true"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        >
+          <path d={expanded ? 'M5 5l14 14M19 5 5 19' : 'M3 5h18M3 12h18M3 19h18'} />
+        </svg>
+      </button>
+      <Link className="brand" to="/" aria-label="TruckYard · Início">
+        <i aria-hidden="true" className="icon truck" />
         TruckYard
-      </a>
+      </Link>
       <div className="site">
-        <i className="icon building" />
+        <i aria-hidden="true" className="icon building" />
         <strong>{yard}</strong>
       </div>
-      <div className="navlinks">
+      <div id="navigation" className="navlinks" data-expanded={expanded}>
         {links
           .filter(([path]) => canView(path, role))
           .map(([path, icon, label]) => (
-            <a
+            <Link
               key={path}
-              href={'/' + path}
-              aria-current={location.pathname + hash === '/' + path ? 'page' : undefined}
+              to={'/' + path}
+              aria-current={current.pathname + hash === '/' + path ? 'page' : undefined}
             >
-              <i className={'icon ' + icon} />
+              <i aria-hidden="true" className={'icon ' + icon} />
               {label}
-            </a>
+            </Link>
           ))}
       </div>
       <div className="profile">
@@ -149,13 +189,20 @@ export function Navigation() {
             <small>{role}</small>
           </div>
         </div>
-        <button id="changePassword" title="Alterar senha" onClick={() => setEditing(true)}>
-          <i className="icon key" />
+        <ThemeButton />
+        <button
+          id="changePassword"
+          aria-label="Alterar senha"
+          title="Alterar senha"
+          onClick={() => setEditing(true)}
+        >
+          <i aria-hidden="true" className="icon key" />
           Alterar senha
         </button>
         <button
           id="logout"
           disabled={busy}
+          aria-label="Sair"
           title="Sair"
           onClick={() =>
             run(async () => {
@@ -164,7 +211,7 @@ export function Navigation() {
             })
           }
         >
-          <i className="icon logout" />
+          <i aria-hidden="true" className="icon logout" />
           Sair
         </button>
         {error && <p role="alert">{error.message}</p>}
