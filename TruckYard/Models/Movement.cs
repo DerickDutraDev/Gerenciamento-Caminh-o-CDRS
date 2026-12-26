@@ -10,6 +10,13 @@ public class Movement
 
     public string? Notes { get; set; }
 
+    public int? TripId { get; set; }
+    public int? DriverId { get; set; }
+    public string? DriverName { get; set; }
+    public string? Plate { get; set; }
+    public decimal? CapacityKg { get; set; }
+    public decimal? LoadedKg { get; set; }
+
     public int TruckId { get; set; }
     public Truck Truck { get; set; } = null!;
 }

@@ -255,11 +255,29 @@ namespace TruckYard.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<decimal?>("CapacityKg")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DriverId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DriverName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("LoadedKg")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Plate")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("Timestamp")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("TripId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("TruckId")
                         .HasColumnType("INTEGER");
@@ -268,6 +286,12 @@ namespace TruckYard.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("TripId")
+                        .IsUnique()
+                        .HasFilter("Type = 1 AND TripId IS NOT NULL");
 
                     b.HasIndex("TruckId");
 
@@ -606,6 +630,11 @@ namespace TruckYard.Migrations
 
             modelBuilder.Entity("TruckYard.Models.Movement", b =>
                 {
+                    b.HasOne("TruckYard.Models.Trip", null)
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TruckYard.Models.Truck", "Truck")
                         .WithMany("Movements")
                         .HasForeignKey("TruckId")

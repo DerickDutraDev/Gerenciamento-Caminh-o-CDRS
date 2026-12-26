@@ -60,6 +60,11 @@ public class AppDbContext : IdentityUserContext<YardUser>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<Movement>().HasIndex(m => m.Timestamp);
+        builder.Entity<Movement>().HasIndex(m => m.TripId)
+            .IsUnique().HasFilter("Type = 1 AND TripId IS NOT NULL");
+        builder.Entity<Movement>().HasOne<Trip>().WithMany().HasForeignKey(m => m.TripId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Entity<YardInterval>().HasIndex(i => new { i.TruckId, i.Kind })
             .IsUnique().HasFilter("EndedAt IS NULL");
         builder.Entity<YardInterval>().HasIndex(i => i.EndedAt);

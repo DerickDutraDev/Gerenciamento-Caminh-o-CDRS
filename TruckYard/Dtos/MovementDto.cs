@@ -15,7 +15,7 @@ public class MovementDto
     {
         Id = movement.Id,
         TruckId = movement.TruckId,
-        Plate = movement.Truck?.Plate,
+        Plate = movement.Plate ?? movement.Truck?.Plate,
         Type = movement.Type.ToString(),
         Timestamp = movement.Timestamp,
         Notes = movement.Notes

@@ -1,5 +1,6 @@
 """Testa o fluxo de viagem em uma instância descartável do TruckYard."""
 
+import csv
 import os
 import secrets
 import subprocess
@@ -158,6 +159,37 @@ def round_trip(page, vehicle):
         expect(page.locator("#dates")).to_contain_text(text)
 
 
+def check_report(page):
+    page.locator('.report-link').click()
+    expect(page.locator("#utilization")).to_have_text("20%")
+    expect(page.locator("#outcomes .partial")).to_contain_text("100%")
+    expect(page.locator("#outcomes .pending")).to_contain_text("0%")
+    page.locator("#vehicle").select_option(index=1)
+    page.locator("#driver").select_option(index=1)
+    row = page.locator("#dispatchHistory tbody tr")
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text("Ana Lima")
+    expect(row).to_contain_text("20 / 100 kg")
+    with page.expect_download() as download:
+        page.locator("#exportHistory").click()
+    with download.value.path().open(encoding="utf-8-sig", newline="") as file:
+        data = list(csv.DictReader(file, delimiter=";"))
+    assert len(data) == 1 and data[0]["Placa"] == "ABC1D23"
+    assert data[0]["Ocupação (%)"] == "20" and data[0]["Parciais"] == "1"
+    row.get_by_role("link").click()
+    expect(page.locator("#trip option:checked")).to_contain_text("Santos")
+    expect(page.locator("#cargos")).to_contain_text("Parcial")
+    page.locator('.report-link').click()
+    page.locator("[name=start]").fill("2000-01-01")
+    page.locator("[name=end]").fill("2000-01-01")
+    page.get_by_role("button", name="Consultar").click()
+    expect(page.locator("#dispatchHistory .empty")).to_be_visible()
+    expect(page.locator("#utilization")).to_have_text("—")
+    expect(page.locator("#exportHistory")).to_be_disabled()
+    page.locator("[data-days='30']").click()
+    expect(page.locator("#utilization")).to_have_text("20%")
+
+
 def main():
     with sync_playwright() as playwright, test_server() as (url, code):
         browser = playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
@@ -173,10 +205,11 @@ def main():
         expect(page.locator("#logout")).to_be_visible()
         vehicle = register_fleet(page)
         round_trip(page, vehicle)
+        check_report(page)
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Cadastro, conflito de placa, documentos, viagem, retorno e histórico validados.")
+        print("Cadastro, placa, documentos, viagem, retorno, indicadores e CSV validados.")
 
 
 if __name__ == "__main__":
