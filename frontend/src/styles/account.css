@@ -14,11 +14,11 @@
 .icon.person::before { content: "\f4d7"; }
 .icon.history::before { content: "\f292"; }
 .report::before { content: "\f38b"; }
-.truck::before { content: "\f5ea"; }
+.icon.truck::before { content: "\f5ea"; }
 .grid::before { content: "\f3fc"; }
 .parcel::before { content: "\f1c7"; }
 .enter::before { content: "\f11e"; }
-.exit::before { content: "\f144"; }
+.icon.exit::before { content: "\f144"; }
 .refresh::before { content: "\f116"; }
 .users::before { content: "\f4d0"; }
 .logout::before { content: "\f1c3"; }
@@ -325,3 +325,7 @@ dialog form > button { margin-top: 6px; }
 #performance dl {display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(125px,1fr));margin:20px 0 0;}
 #performance dt {font-size:13px;color:var(--muted);}
 #performance dd {margin:4px 0 0;font-size:20px;font-weight:750;}
+
+.fleet-pager {display:flex; align-items:center; justify-content:center; gap:12px; padding:10px; flex-wrap:wrap; border-top:1px solid var(--line);}
+.fleet-pager span {font-size:13px; font-weight:650; color:var(--muted);}
+.fleet-pager button {min-height:38px; padding:6px 10px; font-size:13px;}

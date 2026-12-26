@@ -14,6 +14,7 @@ const screens: Record<string, ComponentType> = {
   'motoristas.html': Fleet,
   'manutencao.html': Fleet,
   'patio.html': lazy(() => import('./yard/Yard')),
+  'operacao.html': lazy(() => import('./operations/Operations')),
   'dashboard.html': lazy(() => import('./dashboard/Dashboard')),
   'relatorios.html': lazy(() => import('./reports/Reports')),
   'admin.html': lazy(() => import('./Admin')),

@@ -107,6 +107,21 @@ As imagens do pátio, do painel e dos relatórios usam dados simulados. Na prime
 
 ![Painel com a distribuição da frota, últimas movimentações e consulta de viagens por placa](docs/historico.png)
 
+## Central de pendências
+
+Acesse **Pendências** para consultar a unidade. Os quatro filtros mostram as contagens da operação inteira. O primeiro item da lista é o retorno mais atrasado, quando houver. Selecione a placa para consultar o histórico do caminhão, do evento mais recente ao mais antigo.
+
+| Filtro | Quando o item aparece | Ação disponível ao operador |
+| --- | --- | --- |
+| Retornos em atraso | A saída ocorreu, o retorno previsto passou e a viagem continua aberta | Conferir a viagem e justificar o atraso no retorno |
+| CNHs irregulares | A validade está ausente ou terminou antes de hoje no horário de São Paulo, inclusive para motoristas sem veículo | Atualizar o cadastro |
+| Manutenção | Há manutenção em andamento ou a quilometragem atingiu a revisão prevista | Consultar o histórico de manutenção |
+| Entregas pendentes | A viagem saiu e a carga continua sem resultado, mesmo após o retorno | Registrar o resultado da carga selecionada |
+
+A **busca global** encontra placa com ou sem hífen, modelo, motorista, origem, destino, número da viagem, arquivo, destinatário ou chave da NF-e. Use `#123` para localizar uma viagem pelo número. Os links de documentos e entregas preservam a viagem de origem. Gestores acessam as consultas em modo de leitura.
+
+A [consulta da central](TruckYard/Data/OperationsQuery.cs) usa os registros operacionais existentes. O SQLite calcula contagens e páginas de 20 itens na mesma transação de leitura. A linha do tempo inclui eventos com data registrada, como início do carregamento, saída, entrada, cancelamento, documentos, resultados de entrega e manutenção. A auditoria administrativa permanece separada.
+
 ## Regras de negócio
 
 | Situação na portaria | Resultado esperado |
@@ -276,6 +291,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
+| Central de pendências | Entregas após o retorno, viagens canceladas, validade da CNH, busca e paginação | [Consultas operacionais](TruckYard/tests/TruckYard.Tests/OperationsQueryTests.cs) |
 | Portaria | Edição de situação e movimentação direta, CNH vencida, peso no limite e liberação das cargas | [Transições do pátio](TruckYard/tests/TruckYard.Tests/YardTransitionTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |

@@ -175,6 +175,12 @@ def round_trip(page, vehicle):
     expect(page.locator("#trip option:checked")).to_contain_text("Concluída")
     expect(page.locator("#nfeArea a")).to_have_count(3)
     page.get_by_role("button", name="Registrar entrega").click()
+    page.locator("#delivery #close").click()
+    page.locator('nav a[href="/operacao.html"]').click()
+    page.locator(".op-filter.delivery").click()
+    expect(page.locator(".op-item.delivery")).to_contain_text("Guarujá")
+    page.get_by_role("link", name="Registrar entrega").click()
+    expect(page.locator("#delivery-summary")).to_contain_text("Caixas")
     page.locator("[name=outcome]").select_option("Partial")
     page.locator("[name=deliveredKg]").fill("15")
     page.locator("#delivery [name=reason]").fill("Cliente recebeu parte do pedido")
@@ -185,6 +191,26 @@ def round_trip(page, vehicle):
     expect(page.locator(".upload-row")).to_be_hidden()
     for text in ("Ana Lima", "Saída em", "Retorno em"):
         expect(page.locator("#dates")).to_contain_text(text)
+
+
+def check_operations(page):
+    page.locator('nav a[href="/operacao.html"]').click()
+    expect(page.locator(".op-filter.delivery strong")).to_have_text("0")
+    search = page.get_by_role("searchbox", name="Busca global")
+    search.fill("Loja de teste")
+    search.press("Enter")
+    page.get_by_role("link", name="Ver documento").click()
+    expect(page.locator("#nfeArea [data-target]")).to_have_text("nota.xml")
+    page.get_by_role("link", name="Histórico do caminhão").click()
+    expect(page.locator(".op-timeline .op-item").first).to_contain_text("Parcial")
+    expect(page.locator(".op-timeline .document")).to_have_count(3)
+    expect(page.locator(".op-timeline .exit")).to_contain_text("Santos")
+    expect(page.locator(".op-timeline .entry")).to_contain_text("Ana Lima")
+    search.fill("abc-1d23")
+    search.press("Enter")
+    page.get_by_role("link", name="Ver na frota").click()
+    expect(page.locator("#search")).to_have_value("ABC1D23")
+    expect(page.locator("#yard-list .vehicle")).to_have_count(1)
 
 
 def check_report(page):
@@ -333,6 +359,7 @@ def main():
         assert page.evaluate("performance.timeOrigin") == start
         round_trip(page, vehicle)
         check_report(page)
+        check_operations(page)
         check_maintenance(page)
         check_roles(page)
         check_restore(browser, project, compose, password)

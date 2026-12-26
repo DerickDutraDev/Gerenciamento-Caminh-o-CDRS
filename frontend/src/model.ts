@@ -58,6 +58,12 @@ export interface Truck {
   serviceState: 'Due' | 'Soon' | 'Current' | 'Missing';
 }
 export type Outcome = 'Delivered' | 'Partial' | 'Refused' | 'Returned';
+export const deliveryLabels = {
+  Delivered: 'Entregue',
+  Partial: 'Parcial',
+  Returned: 'Devolvida',
+  Refused: 'Recusada',
+};
 export interface Cargo {
   truckId: number;
   releasedAt: string | null;

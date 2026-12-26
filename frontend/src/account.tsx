@@ -103,6 +103,7 @@ export function Login({ setup }: { setup: boolean }) {
 
 const links = [
   ['patio.html', 'grid', 'Pátio'],
+  ['operacao.html', 'search-icon', 'Pendências'],
   ['patio.html#transito', 'route', 'Em trânsito'],
   ['patio.html#frota', 'truck', 'Frota'],
   ['motoristas.html', 'person', 'Motoristas'],

@@ -11,9 +11,9 @@ interface FleetPage {
   totals: { fleet: number; yard: number; transit: number; loading: number; unloading: number };
 }
 
-export function useFleetPage(scope: 'all' | 'transit' | 'yard' | 'outside') {
-  const [search, setSearch] = useState('');
-  const [term, setTerm] = useState('');
+export function useFleetPage(scope: 'all' | 'transit' | 'yard' | 'outside', initialSearch = '') {
+  const [search, setSearch] = useState(initialSearch);
+  const [term, setTerm] = useState(initialSearch.trim());
   const [filter, setFilter] = useState('');
   const [page, setPage] = useState(1);
   const pending = term !== search.trim();
