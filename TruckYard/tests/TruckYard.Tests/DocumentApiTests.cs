@@ -8,21 +8,6 @@ namespace TruckYard.Tests;
 
 public class DocumentApiTests : ApiTest
 {
-    private async Task<int> CreateTruck()
-    {
-        var truck = new TruckCreateDto
-        {
-            Plate = "ABC-1234",
-            DriverId = await AddDriver(),
-            Status = "InYard",
-            IsInYard = true
-        };
-        using var response = await client.PostAsJsonAsync("/api/trucks", truck);
-        response.EnsureSuccessStatusCode();
-        var created = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return created.GetProperty("id").GetInt32();
-    }
-
     private async Task<HttpResponseMessage> Upload(int truckId, int expectedTripId, string content)
     {
         using var form = new MultipartFormDataContent();
@@ -33,12 +18,8 @@ public class DocumentApiTests : ApiTest
     [Fact]
     public async Task DocumentStaysWithTheTripAfterReturn()
     {
-        var id = await CreateTruck();
-        var plan = new { origin = "Campinas", destination = "Santos" };
-        using var created = await client.PostAsJsonAsync($"/api/trucks/{id}/trips", plan);
-        created.EnsureSuccessStatusCode();
-        var trip = await created.Content.ReadFromJsonAsync<Trip>();
-        Assert.NotNull(trip);
+        var id = await RegisterVehicle("ABC-1234", await AddDriver());
+        var trip = await PlanTrip(id, "Santos");
 
         using var uploaded = await Upload(id, trip.Id, "Nota da viagem");
         uploaded.EnsureSuccessStatusCode();
@@ -70,9 +51,103 @@ public class DocumentApiTests : ApiTest
     }
 
     [Fact]
+    public async Task SameModelTrucksCarrySeparateLoadsAndMultipleNotesWithTheSameFilename()
+    {
+        var first = await RegisterVehicle("ABC-1234", await AddDriver());
+        var second = await RegisterVehicle("ABC-1235", await AddDriver());
+        var santos = await PlanTrip(first, "Santos");
+        var itu = await PlanTrip(second, "Itu");
+
+        await Load(santos, "Peças");
+        await Load(itu, "Bebidas");
+        using var extra = await Upload(first, santos.Id, "Embalagens");
+        extra.EnsureSuccessStatusCode();
+        var receipt = await extra.Content.ReadFromJsonAsync<NfeDto>();
+        Assert.Equal(santos.Id, receipt!.TripId);
+        Assert.Equal(first, receipt.TruckId);
+        Assert.NotEqual(default, receipt.UploadDate);
+
+        using var wrongTruck = await Upload(first, itu.Id, "Documento de outro caminhão");
+        Assert.Equal(HttpStatusCode.Conflict, wrongTruck.StatusCode);
+        var wrongCargo = await client.PostAsJsonAsync("/api/cargo",
+            new { truckId = second, expectedTripId = santos.Id, description = "Peças", weightKg = 20 });
+        Assert.Equal(HttpStatusCode.Conflict, wrongCargo.StatusCode);
+        Assert.Equal(3, Directory.GetFiles(Path.Combine(root.FullName, "uploads")).Length);
+
+        foreach (var trip in new[] { santos, itu })
+        {
+            var departure = new { truckId = trip.TruckId, expectedTripId = trip.Id };
+            (await client.PostAsJsonAsync("/api/movements/exit", departure)).EnsureSuccessStatusCode();
+        }
+        var dashboard = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
+        Assert.Equal(2, dashboard.GetProperty("inTransit").GetInt32());
+        var entry = new { truckId = first, expectedTripId = santos.Id };
+        (await client.PostAsJsonAsync("/api/movements/entry", entry)).EnsureSuccessStatusCode();
+        await PlanTrip(first, "Jundiaí");
+        var active = Assert.Single((await client.GetFromJsonAsync<Trip[]>($"/api/trucks/{second}/trips"))!);
+        Assert.NotNull(active.DepartedAt);
+        Assert.Null(active.CompletedAt);
+        await CheckDelivery(santos, "Peças", "Embalagens");
+        await CheckDelivery(itu, "Bebidas");
+    }
+
+    private async Task Load(Trip trip, string product)
+    {
+        var cargo = new { truckId = trip.TruckId, expectedTripId = trip.Id, description = product, weightKg = 10 };
+        (await client.PostAsJsonAsync("/api/cargo", cargo)).EnsureSuccessStatusCode();
+        using var note = await Upload(trip.TruckId, trip.Id, product);
+        note.EnsureSuccessStatusCode();
+    }
+
+    private async Task CheckDelivery(Trip trip, string product, params string[] extraNotes)
+    {
+        var cargo = Assert.Single((await client.GetFromJsonAsync<CargoDto[]>($"/api/cargo/truck/{trip.TruckId}"))!);
+        Assert.Equal(trip.Id, cargo.TripId);
+        Assert.Equal(product, cargo.Description);
+        var notes = await client.GetFromJsonAsync<JsonElement[]>($"/api/nfe/truck/{trip.TruckId}");
+        var contents = new List<string>();
+        foreach (var note in notes!)
+        {
+            Assert.Equal(trip.Id, note.GetProperty("tripId").GetInt32());
+            Assert.Equal("nota.txt", note.GetProperty("fileName").GetString());
+            contents.Add(await client.GetStringAsync(note.GetProperty("downloadUrl").GetString()));
+        }
+        Assert.Equal(extraNotes.Append(product).Order(), contents.Order());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StandaloneRecordsPreventTruckDeletion(bool withNote)
+    {
+        var id = await RegisterVehicle("ABC1234");
+        using var saved = withNote
+            ? await Upload(id, 0, "Avulsa")
+            : await client.PostAsJsonAsync("/api/cargo", new { truckId = id, description = "Avulsa", weightKg = 10 });
+        saved.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/trucks/{id}")).StatusCode);
+        await PlanTrip(id, "Santos");
+        var endpoint = withNote ? "nfe" : "cargo";
+        var item = Assert.Single((await client.GetFromJsonAsync<JsonElement[]>($"/api/{endpoint}/truck/{id}"))!);
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("tripId").ValueKind);
+    }
+
+    [Theory]
+    [InlineData(" ", 5)]
+    [InlineData("Caixas", 0)]
+    [InlineData("Caixas", -5)]
+    public async Task InvalidCargoDoesNotEnterTheManifest(string description, int weightKg)
+    {
+        var truckId = await RegisterVehicle("ABC1234");
+        var response = await client.PostAsJsonAsync("/api/cargo", new { truckId, description, weightKg });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<CargoDto[]>($"/api/cargo/truck/{truckId}"))!);
+    }
+
+    [Fact]
     public async Task InvalidUploadsDoNotLeaveFilesBehind()
     {
-        var id = await CreateTruck();
+        var id = await RegisterVehicle("ABC-1234");
         using var empty = await Upload(id, 0, "");
         using var missingTruck = await Upload(id + 1, 0, "Nota");
         using var missingFile = await client.GetAsync("/api/nfe/download/999");

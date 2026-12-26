@@ -36,7 +36,7 @@ public class AuditTests : ApiTest
         (await client.PutAsJsonAsync($"/api/trucks/{id}", update)).EnsureSuccessStatusCode();
         (await client.PutAsJsonAsync($"/api/trucks/{id}", update)).EnsureSuccessStatusCode();
         (await client.DeleteAsync($"/api/trucks/{id}")).EnsureSuccessStatusCode();
-        var records = await Audit("?plate=abc&actor=ADMIN");
+        var records = await Audit("?plate=abc-1234&actor=ADMIN");
         Assert.Equal(3, records.Length);
         Assert.Equal(3, (await Audit("?plate=XYZ")).Length);
         Assert.Empty(await Audit("?actor=forjado"));

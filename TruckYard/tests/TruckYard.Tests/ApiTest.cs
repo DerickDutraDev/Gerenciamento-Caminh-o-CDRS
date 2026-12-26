@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using TruckYard.Models;
 using TruckYard.Security;
 
 namespace TruckYard.Tests;
@@ -30,6 +31,22 @@ public abstract class ApiTest : IAsyncLifetime
         using var response = await client.PostAsJsonAsync("/api/drivers", data);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
+    protected async Task<int> RegisterVehicle(string plate, int? driverId = null)
+    {
+        var data = new { plate, model = "Volvo FH", driverId, status = "InYard" };
+        using var response = await client.PostAsJsonAsync("/api/trucks", data);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+    }
+
+    protected async Task<Trip> PlanTrip(int truckId, string destination)
+    {
+        var plan = new { origin = "Campinas", destination };
+        using var response = await client.PostAsJsonAsync($"/api/trucks/{truckId}/trips", plan);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<Trip>())!;
     }
 
     protected HttpClient NewClient() =>

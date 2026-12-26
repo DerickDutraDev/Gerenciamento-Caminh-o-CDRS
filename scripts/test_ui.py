@@ -68,13 +68,33 @@ def register_fleet(page):
     expect(vehicle).to_contain_text("Ana Lima")
 
     page.locator("#createTruck").click()
-    page.locator("[name=plate]").fill("ABC1D23")
+    page.locator("[name=plate]").fill("abc-1d23")
     page.locator("[name=model]").fill("Outro modelo")
     page.locator("#content button[type=submit]").click()
     expect(page.locator("#error")).to_have_text("Placa já cadastrada.")
     page.locator("#close").click()
+    page.locator("#search").fill("abc-1d23")
     expect(vehicle).to_have_count(1)
     return vehicle
+
+
+def check_documents(page, vehicle):
+    vehicle.locator(".vehicle-name").click()
+    page.get_by_role("button", name="Editar cadastro").click()
+    expect(page.locator("[name=plate]")).to_be_disabled()
+    page.locator("#close").click()
+    vehicle.locator(".vehicle-name").click()
+    page.get_by_role("link", name="Cargas e documentos").click()
+    expect(page.locator("#trip option:checked")).to_contain_text("Santos")
+    for number in (1, 2):
+        page.locator("[name=file]").set_input_files({
+            "name": f"nota-{number}.pdf",
+            "mimeType": "application/pdf",
+            "buffer": f"Anexo de teste {number}".encode(),
+        })
+        page.get_by_role("button", name="Enviar NF-e").click()
+        expect(page.locator("#nfeArea a")).to_have_count(number)
+    page.locator('a[href="/patio.html"]').click()
 
 
 def round_trip(page, vehicle):
@@ -85,6 +105,7 @@ def round_trip(page, vehicle):
     page.locator("[name=destination]").fill("Santos")
     submit(page)
     expect(vehicle).to_contain_text("Santos")
+    check_documents(page, vehicle)
     vehicle.get_by_role("button", name="Iniciar viagem").click()
     submit(page)
     expect(vehicle).to_have_count(0)
@@ -104,6 +125,8 @@ def round_trip(page, vehicle):
     page.locator('a[href="/dashboard.html"]').click()
     page.locator(".truck-item").filter(has_text="ABC1D23").click()
     expect(page.locator("#trip option:checked")).to_contain_text("Concluída")
+    expect(page.locator("#nfeArea a")).to_have_count(2)
+    expect(page.locator(".upload-row")).to_be_hidden()
     for text in ("Ana Lima", "Saída em", "Retorno em"):
         expect(page.locator("#dates")).to_contain_text(text)
 
@@ -126,7 +149,7 @@ def main():
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Cadastro, conflito de placa, viagem, retorno e histórico validados.")
+        print("Cadastro, conflito de placa, documentos, viagem, retorno e histórico validados.")
 
 
 if __name__ == "__main__":
