@@ -105,7 +105,12 @@ public class Truck
         if (IsInYard) Start(ActivityKind.Yard, timestamp);
         else Finish(ActivityKind.Yard, timestamp);
         SetStatus(IsInYard ? TruckStatus.InYard : TruckStatus.InTransit, timestamp);
-        return new Movement { TruckId = Id, Type = type, Timestamp = timestamp, Notes = notes };
+        return new Movement
+        {
+            TruckId = Id, Type = type, Timestamp = timestamp, Notes = notes,
+            Plate = Plate, DriverId = DriverId, DriverName = Driver?.Name,
+            TripId = openTrip?.Id, CapacityKg = type == MovementType.Exit ? CapacityKg : null
+        };
     }
 
     public string? StateConflict(int? expectedDriverId, string? expectedStatus)

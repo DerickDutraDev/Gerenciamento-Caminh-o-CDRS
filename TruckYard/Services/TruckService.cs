@@ -57,7 +57,7 @@ public sealed class TruckService(AppDbContext db)
         {
             if (!LoadLimit.Valid(capacity)) return InvalidCapacity();
             if (truck.Status == TruckStatus.InTransit) return Conflict("Aguarde o retorno para alterar a capacidade.");
-            if (!await LoadFits(id, trip?.Id, capacity))
+            if (!LoadLimit.Fits(capacity, await LoadWeights(id, trip?.Id)))
                 return Conflict("A capacidade é menor que a carga cadastrada.");
         }
 
@@ -87,11 +87,11 @@ public sealed class TruckService(AppDbContext db)
         if (departing || entering)
         {
             var type = inside ? MovementType.Entry : MovementType.Exit;
-            if (await CheckMovement(truck, trip, type, now, dto.DelayReason) is Failure failure) return failure;
+            if (CheckMovement(truck, trip, type, now, dto.DelayReason) is Failure failure) return failure;
         }
 
         var movement = truck.ChangeStatus(status, dto.IsInYard, now, trip);
-        if (movement != null) await RecordMovementAsync(movement, trip);
+        if (movement != null && await RecordMovementAsync(movement, trip) is Failure loadError) return loadError;
         truck.Plate = nextPlate;
         truck.Model = dto.Model ?? truck.Model;
         return truck;
@@ -109,7 +109,7 @@ public sealed class TruckService(AppDbContext db)
         if (!Trip.MatchesExpected(dto.ExpectedTripId, trip?.Id)) return TripChanged();
 
         var now = DateTime.UtcNow;
-        if (await CheckMovement(truck, trip, type, now, dto.DelayReason) is Failure failure) return failure;
+        if (CheckMovement(truck, trip, type, now, dto.DelayReason) is Failure failure) return failure;
 
         var movement = truck.RegisterMovement(type, now, dto.Notes, trip);
         if (movement == null)
@@ -117,7 +117,7 @@ public sealed class TruckService(AppDbContext db)
                 ? "O caminhão já está no pátio."
                 : "O caminhão já está fora do pátio.");
 
-        await RecordMovementAsync(movement, trip);
+        if (await RecordMovementAsync(movement, trip) is Failure loadError) return loadError;
         return movement;
     });
 
@@ -185,36 +185,34 @@ public sealed class TruckService(AppDbContext db)
     private static Failure InvalidCapacity() =>
         Invalid("Informe uma capacidade de 0,01 a 1.000.000 kg com até duas casas decimais.");
 
-    private async Task<bool> LoadFits(int truckId, int? tripId, decimal capacity)
-    {
-        var weights = await db.CurrentLoads(truckId, tripId)
-            .Select(c => c.WeightKg).ToListAsync();
-        return LoadLimit.Fits(capacity, weights);
-    }
+    private Task<List<decimal>> LoadWeights(int truckId, int? tripId) =>
+        db.CurrentLoads(truckId, tripId).Select(c => c.WeightKg).ToListAsync();
 
-    private async Task<Failure?> CheckMovement(Truck truck, Trip? trip, MovementType type, DateTime now, string? reason)
+    private static Failure? CheckMovement(Truck truck, Trip? trip, MovementType type, DateTime now, string? reason)
     {
         if (truck.Status == TruckStatus.Maintenance)
             return Conflict("Conclua a manutenção antes de movimentar o caminhão.");
         if (type == MovementType.Exit && truck.DepartureConflict(Driver.Today) is string blocked)
             return Conflict(blocked);
-        if (type == MovementType.Exit && !await LoadFits(truck.Id, trip?.Id, truck.CapacityKg ?? 0))
-            return Conflict("Confira a capacidade do caminhão e o peso carregado antes da saída.");
         if (type == MovementType.Entry && trip?.ExplainDelay(now, reason) is string error)
             return Invalid(error, "delay_reason");
         return null;
     }
 
-    private async Task RecordMovementAsync(Movement movement, Trip? trip)
+    private async Task<Failure?> RecordMovementAsync(Movement movement, Trip? trip)
     {
         db.Movements.Add(movement);
         if (movement.Type == MovementType.Entry)
         {
             foreach (var cargo in await db.CurrentLoads(movement.TruckId, trip?.Id).ToListAsync())
                 cargo.ReleasedAt = movement.Timestamp;
-            return;
+            return null;
         }
-        if (trip == null || trip.ExpectedReturnAt.HasValue) return;
+        var weights = await LoadWeights(movement.TruckId, trip?.Id);
+        if (!LoadLimit.Fits(movement.CapacityKg, weights))
+            return Conflict("Confira a capacidade do caminhão e o peso carregado antes da saída.");
+        movement.LoadedKg = weights.Sum();
+        if (trip == null || trip.ExpectedReturnAt.HasValue) return null;
 
         var previous = await db.Trips
             .Where(t => t.Origin == trip.Origin && t.Destination == trip.Destination &&
@@ -224,5 +222,6 @@ public sealed class TruckService(AppDbContext db)
             .Select(t => new { t.DepartedAt, t.CompletedAt })
             .ToListAsync();
         trip.EstimateReturn(previous.Select(t => t.CompletedAt!.Value - t.DepartedAt!.Value));
+        return null;
     }
 }

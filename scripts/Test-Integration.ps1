@@ -98,6 +98,10 @@ try {
     $row = $report.vehicles | Where-Object plate -eq $plate
     Check ($row.stays -eq 1 -and $row.loads -eq 1 -and $row.entries -eq 2 -and $row.exits -eq 1) "Periodos incorretos"
     Check ($row.returns -eq 1 -and $row.forecasts -eq 1 -and $row.lateReturns -eq 0) "Retornos incorretos"
+    $dispatch = $report.dispatch
+    Check ($dispatch.occupancyPercent -eq 24 -and $dispatch.loadedKg -eq 120) "Ocupacao da saida incorreta"
+    Check ($dispatch.deliveries.pending -eq 1 -and $dispatch.deliveries.total -eq 1) "Carga pendente duplicada ou ausente"
+    Check ($dispatch.departures[0].driverId -eq $driver.id -and $dispatch.departures[0].tripId -eq $trip.id) "Historico de saida incorreto"
     $next = Post "trucks/$id/trips" @{origin="CD";destination="Filial"}
     Check ($next.id -ne $closed.id) "Nova viagem ausente"
 
