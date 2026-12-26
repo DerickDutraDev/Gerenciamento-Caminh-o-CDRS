@@ -261,7 +261,9 @@ A migração de presença corrige situações incompatíveis em bases antigas. Q
 
 ### Responsabilidades da aplicação
 
-Os controllers recebem as requisições, aplicam as políticas de acesso e fazem as consultas de leitura. Em [Services](TruckYard/Services), as operações de frota coordenam a transação do EF Core e chamam as regras de [Truck](TruckYard/Models/Truck.cs), [Trip](TruckYard/Models/Trip.cs) e [FleetService](TruckYard/Models/FleetService.cs). A edição de situação e o registro de movimentos passam pelo mesmo serviço. Se a gravação falhar, os dados da operação e os eventos de auditoria são revertidos juntos.
+O [guia de arquitetura](docs/arquitetura.md) mostra o fluxo das consultas e gravações e detalha o que acontece quando a portaria reenvia uma saída após perder a resposta.
+
+[TrucksController](TruckYard/Controllers/TrucksController.cs) encaminha as leituras para [FleetQuery](TruckYard/Data/FleetQuery.cs) e o cadastro para [TruckService](TruckYard/Services/TruckService.cs). A portaria e a edição de situação usam [MovementService](TruckYard/Services/MovementService.cs) para validar as movimentações, registrar o peso na saída e liberar as cargas no retorno. Se a gravação falhar, os dados da operação e os eventos de auditoria são revertidos juntos.
 
 A API responde a erros com `application/problem+json`. O campo `status` corresponde ao código HTTP, `detail` traz a mensagem para o usuário e `traceId` identifica a requisição. A interface usa `code` para decidir quando solicitar o motivo do atraso (`delay_reason`). Erros de validação do modelo também incluem `errors` por campo.
 
@@ -274,10 +276,12 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
+| Portaria | Edição de situação e movimentação direta, CNH vencida, peso no limite e liberação das cargas | [Transições do pátio](TruckYard/tests/TruckYard.Tests/YardTransitionTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
 | Concorrência e limites | Duas contas alteram o mesmo cadastro, uma saída chega após o retorno e o login atinge a cota | [Confiabilidade](TruckYard/tests/TruckYard.Tests/ReliabilityTests.cs) |
 | Recuperação | Banco e anexos, retenção, cópias corrompidas, destino ocupado e indisponibilidade da unidade | [Backups e disponibilidade](TruckYard/tests/TruckYard.Tests/BackupTests.cs) |
+| React e API | Reenvio após falha de rede, justificativa de atraso, limites e cancelamento de consultas | [Formulário de movimentação](frontend/src/yard/MovementForm.test.tsx) e [cliente HTTP](frontend/src/api.test.ts) |
 | React e TypeScript | Navegação por perfil, temas, seleção nos gráficos, envio repetido, respostas fora de ordem, token da sessão, períodos e exportação CSV | [Componentes e hooks](frontend/src/ui.test.tsx) e [formatação](frontend/src/format.test.ts) |
 | Docker e navegador | Sessão, persistência entre requisições, edição da placa, importação de XML, anexos e entrega parcial após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
