@@ -73,3 +73,9 @@ function fleetWarnings(truck) {
     if (truck.serviceState === 'Soon') warnings.push('Revisão em ' + (truck.nextServiceKm - truck.odometerKm) + ' km');
     return warnings;
 }
+
+function matchesPlate(plate, query) {
+    const key = value => value.replace(/[ -]/g, '').toUpperCase();
+    const term = key(query);
+    return !query || Boolean(plate && term && key(plate).includes(term));
+}

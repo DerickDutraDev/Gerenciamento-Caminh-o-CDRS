@@ -18,14 +18,10 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment) : C
         if (file == null || file.Length == 0)
             return BadRequest("Nenhum arquivo enviado");
 
-        var truck = await db.Trucks.FindAsync(truckId);
-        if (truck == null)
-            return NotFound("Caminhão não encontrado");
-
         var folder = Path.Combine(environment.ContentRootPath, "uploads");
-        if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(folder);
 
-        var fileName = $"{Guid.NewGuid()}_{file.FileName}";
+        var fileName = Guid.NewGuid().ToString("N");
         var fullPath = Path.Combine(folder, fileName);
 
         var nfe = new Nfe
@@ -42,8 +38,9 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment) : C
                 await file.CopyToAsync(stream);
 
             await using var transaction = await db.Database.BeginTransactionAsync();
+            if (await db.Trucks.FindAsync(truckId) == null) return NotFound("Caminhão não encontrado.");
             nfe.TripId = await db.OpenTripIdAsync(truckId);
-            if (expectedTripId.HasValue && expectedTripId != (nfe.TripId ?? 0))
+            if (!Trip.MatchesExpected(expectedTripId, nfe.TripId))
                 return Conflict("A viagem mudou. Atualize o painel antes de enviar o documento.");
 
             db.Nfes.Add(nfe);
@@ -58,6 +55,8 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment) : C
         var result = new NfeDto
         {
             Id = nfe.Id,
+            TripId = nfe.TripId,
+            UploadDate = nfe.UploadDate,
             FileName = nfe.FileName,
             FilePath = nfe.FilePath,
             TruckId = nfe.TruckId

@@ -69,7 +69,7 @@ function renderFleet() {
     const visible = fleet.filter(truck => {
         if (scope === 'yard' && !truck.isInYard) return false;
         if (scope === 'transit' && truck.status !== 'InTransit') return false;
-        return truck.plate.toUpperCase().includes(query);
+        return matchesPlate(truck.plate, query);
     });
     const list = $id('truckList');
     list.replaceChildren();

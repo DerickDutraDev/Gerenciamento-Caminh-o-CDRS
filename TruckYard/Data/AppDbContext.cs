@@ -73,8 +73,8 @@ public class AppDbContext : IdentityUserContext<YardUser>
         builder.Entity<AuditEvent>().HasIndex(e => e.OccurredAt);
         builder.Entity<AuditEvent>().HasIndex(e => e.TruckId);
         builder.Entity<AuditEvent>().HasIndex(e => e.TripId);
-        builder.Entity<Truck>()
-            .HasIndex(t => t.Plate)
-            .IsUnique();
+        builder.Entity<Truck>().Property<string>("PlateKey")
+            .HasComputedColumnSql("upper(replace(replace(Plate, '-', ''), ' ', ''))", stored: false);
+        builder.Entity<Truck>().HasIndex("PlateKey").IsUnique();
     }
 }
