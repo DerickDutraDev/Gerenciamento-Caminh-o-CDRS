@@ -64,6 +64,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddYardSecurity();
 builder.Services.AddRequestLimits();
 builder.Services.AddScoped<FleetQuery>();
+builder.Services.AddScoped<OperationsQuery>();
 builder.Services.AddScoped<MovementService>();
 builder.Services.AddScoped<TruckService>();
 builder.Services.AddScoped<TripService>();
@@ -126,6 +127,7 @@ app.MapGet("/login.html", Page).AllowAnonymous();
 app.MapGet("/", (HttpContext context) =>
     Results.Redirect(context.User.IsInRole(Roles.Manager) ? "/dashboard.html" : "/patio.html")).RequireAuthorization();
 app.MapGet("/patio.html", Page).RequireAuthorization("Operate");
+app.MapGet("/operacao.html", Page).RequireAuthorization();
 app.MapGet("/dashboard.html", Page).RequireAuthorization();
 app.MapGet("/motoristas.html", Page).RequireAuthorization();
 app.MapGet("/manutencao.html", Page).RequireAuthorization();

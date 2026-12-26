@@ -43,18 +43,7 @@ public sealed class FleetQuery(AppDbContext db)
         };
         if (status.HasValue) query = query.Where(t => t.Status == status.Value);
 
-        await db.Database.OpenConnectionAsync(token);
-        try
-        {
-            var connection = (SqliteConnection)db.Database.GetDbConnection();
-            await using var snapshot = connection.BeginTransaction(deferred: true);
-            await using var read = await db.Database.UseTransactionAsync(snapshot, token);
-            return await ReadPage(query, page, size, token);
-        }
-        finally
-        {
-            await db.Database.CloseConnectionAsync();
-        }
+        return await db.ReadAsync(() => ReadPage(query, page, size, token), token);
     }
 
     private async Task<object> ReadPage(IQueryable<Truck> query, int page, int size, CancellationToken token)
