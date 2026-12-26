@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router';
-import { useState } from 'react';
+import { useNavigate, useLocation } from 'react-router';
+import { useState, useEffect, useRef } from 'react';
 import { Pagination } from './Pagination';
 import { useFleetPage } from './useFleetPage';
 import { notifyChange } from '../api';
@@ -69,11 +69,23 @@ function Vehicle({ truck: t, open }: { truck: Truck; open: Open }) {
 export default function Yard() {
   const navigate = useNavigate();
   const { hash, toast } = useAccount();
+  const params = new URLSearchParams(useLocation().search);
+  const returnTrip = Number(params.get('returnTrip'));
+  const checked = useRef(false);
   const [task, open] = useState<Task>();
   const isYard = hash !== '#frota' && hash !== '#transito';
   const title = isYard ? 'Controle do pátio' : hash === '#frota' ? 'Frota' : 'Em trânsito';
   const { data, lastData, error, updated, refresh, search, setSearch, filter, applyFilter, setPage } =
-    useFleetPage(isYard ? 'yard' : hash === '#frota' ? 'all' : 'transit');
+    useFleetPage(isYard ? 'yard' : hash === '#frota' ? 'all' : 'transit', params.get('q') ?? '');
+  useEffect(() => {
+    if (hash !== '#transito' || !returnTrip || !data || checked.current) return;
+    checked.current = true;
+    const truck = data.items.find(
+      (t) => t.trip?.id === returnTrip && t.status === 'InTransit' && !t.isInYard
+    );
+    if (truck && !task) open({ kind: 'movement', truck });
+    else if (!truck) toast('A viagem mudou. Confira a lista antes de registrar o retorno.', true);
+  }, [data, hash, returnTrip, task, toast]);
   const noMatch = search.trim() || filter;
   const totals = lastData?.totals;
   function done(message: string) {

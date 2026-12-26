@@ -69,7 +69,7 @@ function Alerts({ fleet, select }: { fleet: Truck[]; select: (truck: Truck) => v
 export default function Dashboard() {
   const params = new URLSearchParams(useLocation().search);
   const initialTruck = Number(params.get('truck'));
-  const initialTrip = Number(params.get('trip'));
+  const initialTrip = params.has('trip') ? Number(params.get('trip')) : undefined;
 
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState('all');
@@ -101,7 +101,7 @@ export default function Dashboard() {
   function select(t: Truck) {
     setScope('all');
     setSearch(t.plate);
-    setSelection({ truck: t.id, trip: t.trip?.id ?? 0 });
+    setSelection({ truck: t.id, trip: t.trip?.id });
     history.current?.scrollIntoView();
   }
   return (
@@ -201,7 +201,7 @@ export default function Dashboard() {
                   className="truck-item"
                   data-id={t.id}
                   aria-pressed={t.id === selected?.id}
-                  onClick={() => setSelection({ truck: t.id, trip: 0 })}
+                  onClick={() => setSelection({ truck: t.id, trip: undefined })}
                 >
                   <div>
                     <span className="plate">{t.plate}</span>
@@ -219,6 +219,8 @@ export default function Dashboard() {
                 key={selected.id + ':' + selection.trip}
                 truck={selected}
                 preferred={selection.trip}
+                cargoId={selected.id === initialTruck ? Number(params.get('cargo')) : 0}
+                documentId={selected.id === initialTruck ? Number(params.get('document')) : 0}
                 updated={updated}
               />
             ) : (

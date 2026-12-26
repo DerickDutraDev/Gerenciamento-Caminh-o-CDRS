@@ -93,3 +93,5 @@
     #delivery [role=alert] { color: var(--danger); }
 
 }
+
+#truckDetails [data-target] { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }

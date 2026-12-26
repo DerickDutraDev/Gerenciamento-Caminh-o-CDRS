@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { get, send, notifyChange } from '../api';
 import { forecastLabel, localTime, number, timing } from '../format';
-import { statuses } from '../model';
+import { statuses, deliveryLabels as labels } from '../model';
 import type { Truck, Trip, Invoice, Cargo, Outcome } from '../model';
 import { ActionForm, useAccount, useAction, useQuery } from '../shared';
-const labels = { Delivered: 'Entregue', Partial: 'Parcial', Returned: 'Devolvida', Refused: 'Recusada' };
+import { Link } from 'react-router';
 const kg = (value: number) => number.format(value) + ' kg';
 const heading = (c: Cargo) => '#' + c.id + ' · ' + c.description + ' · ' + kg(c.weightKg);
 const state = (trip: Trip) =>
@@ -98,9 +98,23 @@ function Delivery({
   );
 }
 
-function Loads({ cargos, trip, reload }: { cargos: Cargo[]; trip?: Trip; reload: () => void }) {
+function Loads({
+  cargos,
+  trip,
+  reload,
+  cargoId,
+}: {
+  cargos: Cargo[];
+  trip?: Trip;
+  reload: () => void;
+  cargoId: number;
+}) {
   const { session } = useAccount();
-  const [delivery, select] = useState<Cargo>();
+  const [delivery, select] = useState<Cargo | undefined>(() =>
+    session.role !== 'Gestor' && trip?.departedAt && !trip.cancelledAt
+      ? cargos.find((c) => c.id === cargoId && !c.outcome)
+      : undefined
+  );
   const total = cargos.filter((c) => trip || !c.releasedAt).reduce((sum, c) => sum + c.weightKg, 0);
   return (
     <div id="cargos">
@@ -113,7 +127,12 @@ function Loads({ cargos, trip, reload }: { cargos: Cargo[]; trip?: Trip; reload:
             {trip?.departedAt && ' · Sem resultado: ' + cargos.filter((c) => !c.outcome).length}
           </small>
           {cargos.map((c) => (
-            <div key={c.id} className="delivery-card">
+            <div
+              key={c.id}
+              className="delivery-card"
+              tabIndex={-1}
+              data-target={c.id === cargoId || undefined}
+            >
               <strong>{heading(c)}</strong>
               <small>
                 {c.destination ||
@@ -230,10 +249,14 @@ function Dates({ trip: t }: { trip?: Trip }) {
 export default function Documents({
   truck,
   preferred,
+  cargoId,
+  documentId,
   updated,
 }: {
   truck: Truck;
-  preferred: number;
+  preferred?: number;
+  cargoId: number;
+  documentId: number;
   updated?: Date;
 }) {
   const { session } = useAccount();
@@ -250,7 +273,11 @@ export default function Documents({
   useEffect(() => {
     if (!data || selected !== undefined) return;
     const trips = data[1];
-    select(trips.some((trip) => trip.id === preferred) ? preferred : (trips[0]?.id ?? 0));
+    select(
+      preferred === 0 || (preferred && trips.some((trip) => trip.id === preferred))
+        ? preferred
+        : (trips[0]?.id ?? 0)
+    );
   }, [data, preferred, selected]);
   useEffect(() => {
     if (last.current !== updated) {
@@ -258,6 +285,12 @@ export default function Documents({
       refresh();
     }
   }, [updated, refresh]);
+  useEffect(() => {
+    if (selected === undefined || (!cargoId && !documentId)) return;
+    const target = document.querySelector<HTMLElement>('#truckDetails [data-target]');
+    target?.scrollIntoView({ block: 'center' });
+    if (!document.querySelector('dialog[open]')) target?.focus({ preventScroll: true });
+  }, [selected, cargoId, documentId]);
   if (!data || selected === undefined) return error ? <p role="alert">{error}</p> : 'Carregando viagens…';
   const [all, trips, files] = data;
   const tripId = selected;
@@ -268,6 +301,7 @@ export default function Documents({
   return (
     <>
       <div className="plate">{truck.plate}</div>
+      <Link to={'/operacao.html?truck=' + id}>Histórico do caminhão</Link>
       <div className="meta">
         {[truck.driverName, truck.model, statuses[truck.status], timing(truck)].filter(Boolean).join(' · ')}
       </div>
@@ -283,13 +317,15 @@ export default function Documents({
       </select>
       <Dates trip={trip} />
       <h4>Cargas</h4>
-      <Loads key={'loads' + tripId} cargos={cargos} trip={trip} reload={refresh} />
+      <Loads key={'loads' + tripId} cargos={cargos} trip={trip} cargoId={cargoId} reload={refresh} />
       <h4>NF-e e documentos</h4>
       <div id="nfeArea">
         {invoices.length
           ? invoices.map((f) => (
               <Fragment key={f.id}>
-                <a href={f.downloadUrl}>{f.fileName}</a>
+                <a href={f.downloadUrl} data-target={documentId === f.id || undefined}>
+                  {f.fileName}
+                </a>
                 <small>
                   {[f.cargoId && 'Carga #' + f.cargoId, f.recipient, f.accessKey && 'Chave ' + f.accessKey]
                     .filter(Boolean)

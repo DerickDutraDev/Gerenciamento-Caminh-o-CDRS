@@ -112,6 +112,7 @@ export function Details({ truck: t, open, close, done }: Actions & { truck: Truc
             Editar cadastro
           </button>
           <Link to={'/dashboard.html?truck=' + t.id}>Cargas e documentos</Link>
+          <Link to={'/operacao.html?truck=' + t.id}>Histórico do caminhão</Link>
           {admin && (
             <>
               <Link to={'/auditoria.html?truckId=' + t.id}>Auditoria</Link>
