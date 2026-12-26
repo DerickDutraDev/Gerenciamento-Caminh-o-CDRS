@@ -28,29 +28,19 @@ public class TrucksController(AppDbContext db, TruckService service) : Controlle
     }
 
     [HttpGet("overview")]
-    public async Task<IActionResult> Overview()
+    public async Task<IActionResult> Overview(CancellationToken token = default) =>
+        Ok(await new FleetQuery(db).Overview(token));
+
+    [HttpGet("page")]
+    public async Task<IActionResult> Page(string scope = "all", TruckStatus? status = null,
+        string? q = null, int page = 1, int size = 25, CancellationToken token = default)
     {
-        var today = Driver.Today;
-        var fleet = await db.Trucks.AsNoTracking()
-            .OrderByDescending(t => t.LastUpdate).ThenBy(t => t.Plate)
-            .Select(t => new
-            {
-                t.Id, t.Plate, t.Model, t.DriverName, t.IsInYard, t.LastUpdate,
-                t.DriverId, t.CapacityKg, t.OdometerKm, t.NextServiceKm,
-                ServiceState = FleetService.ServiceState(t.OdometerKm, t.NextServiceKm),
-                LicenseState = Driver.LicenseState(t.Driver == null ? null : t.Driver.LicenseExpiresOn, today),
-                LicenseExpiresOn = t.Driver == null ? null : t.Driver.LicenseExpiresOn,
-                Status = t.Status.ToString(),
-                YardSince = t.Intervals.Where(i => i.Kind == ActivityKind.Yard && i.EndedAt == null)
-                    .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
-                LoadingSince = t.Intervals.Where(i => i.Kind == ActivityKind.Loading && i.EndedAt == null)
-                    .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
-                Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null && trip.CancelledAt == null)
-                    .Select(trip => new { trip.Id, trip.Origin, trip.Destination, trip.DepartedAt,
-                        trip.ExpectedReturnAt, trip.EstimatedFromHistory })
-                    .FirstOrDefault()
-            }).ToListAsync();
-        return Ok(fleet);
+        if (scope is not ("all" or "yard" or "outside" or "transit"))
+            return BadRequest("Lista de veículos inválida.");
+        if (page < 1 || size is < 1 or > 100)
+            return BadRequest("Informe uma página positiva e de 1 a 100 veículos por página.");
+        if (q?.Length > 100) return BadRequest("Use até 100 caracteres na busca.");
+        return Ok(await new FleetQuery(db).Page(scope, status, q, page, size, token));
     }
 
     [HttpGet("patio")]

@@ -27,9 +27,11 @@ public class AccessTests : ApiTest
     public async Task AnonymousRequestsCannotReadDataOrRepeatSetup()
     {
         using var guest = NewClient();
-        foreach (var url in new[] { "/api/dashboard", "/api/dashboard/report", "/api/admin/audit", "/api/trucks", "/api/nfe/download/1", "/swagger/index.html" })
+        foreach (var url in new[] { "/api/trucks/page", "/api/admin/performance", "/api/dashboard", "/api/dashboard/report", "/api/admin/audit", "/api/trucks", "/api/nfe/download/1", "/swagger/index.html" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync(url)).StatusCode);
 
+        using var negotiation = await guest.PostAsync("/live/negotiate?negotiateVersion=1", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, negotiation.StatusCode);
         var session = await Session(guest);
         Assert.False(session.GetProperty("setup").GetBoolean());
         using var repeat = await guest.PostAsJsonAsync("/api/session/setup", new { code = "old", username = "admin2", password });
@@ -48,6 +50,7 @@ public class AccessTests : ApiTest
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/api/dashboard")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/admin/users")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/admin/audit")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/admin/performance")).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await http.GetAsync("/auditoria.html")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.DeleteAsync("/api/trucks/1")).StatusCode);
         var truck = new { plate = "ABC1234", status = "Available" };

@@ -452,6 +452,12 @@ namespace TruckYard.Migrations
                     b.HasIndex("PlateKey")
                         .IsUnique();
 
+                    b.HasIndex("LastUpdate", "Id");
+
+                    b.HasIndex("IsInYard", "LastUpdate", "Id");
+
+                    b.HasIndex("Status", "LastUpdate", "Id");
+
                     b.ToTable("Trucks");
                 });
 
