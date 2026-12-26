@@ -50,6 +50,23 @@ A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token
 
 ![Painel com a distribuição da frota, últimas movimentações e consulta de viagens por placa](docs/historico.png)
 
+## Regras de negócio
+
+| Situação na portaria | Resultado esperado |
+| --- | --- |
+| Cadastrar `abc-1234` e depois `ABC 1234` | A segunda tentativa é recusada. O cadastro e a busca por placa ignoram espaços, hífens e diferenças entre maiúsculas e minúsculas. |
+| Dois operadores planejam destinos diferentes para a mesma placa | Apenas uma viagem fica aberta. A outra tentativa recebe HTTP 409, inclusive se a primeira viagem ainda aguarda a saída. |
+| Dois caminhões do mesmo modelo, com placas diferentes | Podem viajar ao mesmo tempo, na mesma rota ou em rotas diferentes, cada um com seu motorista e seus documentos. |
+| A carga começa antes da partida | O caminhão continua no pátio. A saída encerra o carregamento, registra a partida e retira o veículo da lista do pátio. |
+| Anexar várias NF-e à mesma viagem | Cada envio cria um anexo independente. Arquivos com nomes iguais mantêm conteúdos distintos. |
+| Uma rota foi cancelada e outra foi planejada enquanto a tela estava aberta | A operação que ainda aponta para a viagem anterior é recusada. O operador precisa conferir o destino atual. |
+| Alterar a placa durante uma viagem | A troca de placa fica bloqueada desde o planejamento até o cancelamento ou retorno. O identificador interno preserva o histórico após uma correção de placa. |
+| Registrar carga ou nota sem viagem aberta | O registro fica em **Sem viagem vinculada** e permanece avulso quando uma nova viagem é planejada. Cargas exigem descrição e peso positivo. Veículos com cargas ou notas não podem ser excluídos. |
+
+Uma viagem está aberta enquanto não foi concluída nem cancelada. Somente o retorno da viagem que partiu a conclui. O cancelamento exige justificativa e só é permitido antes da saída. Uma movimentação de portaria também pode ocorrer sem roteiro planejado.
+
+**Escopo das NF-e.** O TruckYard guarda anexos por caminhão e viagem. A associação ocorre no nível da viagem, sem vincular cada arquivo a uma mercadoria específica. O sistema não valida a chave de acesso fiscal, a autenticidade do documento ou o reenvio da mesma nota.
+
 ## Motoristas e manutenção
 
 Em **Motoristas**, cadastre o nome e a validade da CNH. Selecione **Vincular** para atribuir um caminhão livre ou use **Editar cadastro** na frota para substituir o motorista. Cada motorista fica vinculado a um caminhão por vez. A saída registra o nome na viagem e impede a troca até o retorno.
@@ -86,13 +103,48 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 - **Cancelamentos** estão disponíveis antes da partida. Abra a placa, escolha **Cancelar viagem** e informe o motivo. O veículo permanece no pátio e pode receber uma nova rota. As cargas e notas continuam na viagem cancelada, que fica disponível no painel e não entra na contagem de retornos.
 - Os motivos ficam na auditoria restrita ao administrador. Operadores e gestores podem consultar o estado da viagem no painel.
 
-## Organização da aplicação
+## Decisões técnicas
+
+| Decisão | Motivo e consequência |
+| --- | --- |
+| ASP.NET Core 10 com interface HTML e JavaScript na mesma aplicação | O navegador usa a mesma origem e sessão da API. O Compose executa um único serviço web. |
+| EF Core e SQLite em volume persistente | Simplificam a instalação em uma unidade. O SQLite serializa as escritas. Uma expansão para várias instâncias exigiria rever o banco e o armazenamento de anexos. |
+| Chave de placa calculada e dois índices únicos | [PlateKey](TruckYard/Data/AppDbContext.cs) ignora hífens, espaços e diferenças de caixa. O índice parcial de viagens usa `TruckId` quando `CompletedAt` e `CancelledAt` são nulos. As restrições continuam valendo para gravações diretas no SQLite. |
+| Conferência da viagem dentro da transação | A interface envia `expectedTripId` nas alterações de situação, movimentações, cargas e anexos. Zero significa que o operador viu o caminhão sem viagem. Omitir o campo mantém a compatibilidade com clientes que usam a viagem atual e dispensa essa conferência. |
+| Anexos fora da pasta pública | O servidor gera um nome de armazenamento independente do nome original. O download exige autenticação. Se a gravação for recusada, a aplicação remove o arquivo recém-enviado. Para restaurar o sistema, preserve juntos os volumes `dados` e `notas`. |
+
+### Atualização de bases antigas
+
+Antes de atualizar uma base existente, salve uma cópia dos volumes e confira se há placas equivalentes. A consulta abaixo pode ser executada no SQLite da versão anterior.
+
+```sql
+SELECT upper(replace(replace(Plate, '-', ''), ' ', '')) AS chave,
+       group_concat(Id) AS cadastros
+FROM Trucks
+GROUP BY chave
+HAVING count(*) > 1;
+```
+
+Se a consulta retornar linhas, confira os cadastros e os históricos antes de atualizar. A migração interrompe a criação do índice quando encontra duplicidade e preserva os registros para revisão. O cadastro aceita identificadores alfanuméricos de demonstração como `DEMO-01` e não certifica o padrão oficial de emplacamento.
+
+A migração de presença corrige situações incompatíveis em bases antigas. Quando um veículo em trânsito tem uma viagem aberta sem partida registrada, a última atualização do veículo fornece uma estimativa do horário, se disponível. O histórico de movimentos é preservado.
+
+### Responsabilidades da aplicação
 
 Os controllers recebem as requisições, aplicam as políticas de acesso e fazem as consultas de leitura. Em [Services](TruckYard/Services), as operações de frota coordenam a transação do EF Core e chamam as regras de [Truck](TruckYard/Models/Truck.cs), [Trip](TruckYard/Models/Trip.cs) e [FleetService](TruckYard/Models/FleetService.cs). A edição de situação e o registro de movimentos passam pelo mesmo serviço. Se a gravação falhar, os dados da operação e os eventos de auditoria são revertidos juntos.
 
 A API responde a erros com `application/problem+json`. O campo `status` corresponde ao código HTTP, `detail` traz a mensagem para o usuário e `traceId` identifica a requisição. A interface usa `code` para decidir quando solicitar o motivo do atraso (`delay_reason`). Erros de validação do modelo também incluem `errors` por campo.
 
 ## Testes e entrega
+
+A estratégia de testes parte dos riscos da operação. A cobertura ajuda a localizar trechos sem execução. Os cenários abaixo verificam o resultado persistido e o que o operador vê.
+
+| Camada | Risco coberto | Referência |
+| --- | --- | --- |
+| Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
+| SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
+| API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
+| Docker e navegador | Sessão, persistência entre requisições, edição da placa, envio de duas notas e histórico após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
 A CI trata os avisos das regras recomendadas do .NET 10 como erros e verifica a sintaxe dos módulos JavaScript. Para executar a análise de C# com Docker, use o comando abaixo.
 
@@ -132,7 +184,7 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida e acompanha a viagem até o retorno e a consulta do histórico. Ao terminar, remove a instância de teste e seus volumes.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, anexa dois documentos e confere o histórico após o retorno. Ao terminar, remove a instância de teste e seus volumes.
 
 Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
 
@@ -147,14 +199,6 @@ No Windows com o Microsoft Edge instalado, é possível dispensar o download do 
 ### Entrega
 
 O [fluxo do GitHub Actions](.github/workflows/truckyard.yml) valida pull requests, pushes na main e tags de versão. Uma tag como `v1.0.0` também publica a imagem validada pelo fluxo em `ghcr.io/derickdutradev/truckyard:v1.0.0`. A implantação pública depende da escolha de hospedagem e armazenamento persistente.
-
-## Viagens
-
-Cada caminhão pode ter uma viagem aberta. Planejar a rota mantém o veículo no pátio. A saída confirmada registra a partida e muda a situação para **Em trânsito** na mesma transação. A próxima entrada conclui a viagem. O total no pátio inclui os veículos em carga e descarga.
-
-A tela confere se a viagem ainda é a mesma ao enviar uma movimentação, carga ou nota. Se outro operador mudou a viagem, a API recusa a operação. Registros feitos sem viagem aberta ficam em **Sem viagem vinculada**.
-
-Ao atualizar uma instalação antiga, a migração corrige a presença de caminhões com situação incompatível. Para uma viagem aberta sem partida de um caminhão já em trânsito, usa a última atualização do veículo como horário estimado, quando disponível. A migração preserva o histórico de movimentações.
 
 ## Créditos
 
