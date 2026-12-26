@@ -16,7 +16,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def test_server():
+def test_server(backup=None):
     project = f"truckyard-ui-{uuid4().hex}"
 
     def compose(*args):
@@ -29,18 +29,22 @@ def test_server():
         ).strip()
 
     try:
+        if backup:
+            volume, name = backup
+            compose("run", "--build", "--rm", "-T", "--no-deps", "-v", f"{volume}:/source:ro",
+                    "web", "restore", f"/source/{name}")
         compose("up", "--build", "-d")
         url = "http://" + compose("port", "web", "8080")
         deadline = time.monotonic() + 60
         while True:
             try:
-                with urlopen(url + "/api/session", timeout=3):
+                with urlopen(url + "/health", timeout=3):
                     break
             except (URLError, ConnectionError, TimeoutError):
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.5)
-        yield url, compose("exec", "-T", "web", "cat", "/app/data/first-access.txt")
+        yield url, project, compose
     finally:
         compose("down", "-v", "--rmi", "local")
 
@@ -278,8 +282,31 @@ def check_roles(page):
     expect(page.locator("#create, #list button")).to_have_count(0)
 
 
+def check_restore(browser, project, compose, password):
+    archive = compose("exec", "-T", "web", "dotnet", "TruckYard.dll", "backup")
+    name = archive.splitlines()[-1].split("/")[-1]
+    assert name.startswith("manual-")
+    with test_server((project + "_snapshots", name)) as (url, _, restored):
+        page = browser.new_page(locale="pt-BR")
+        page.goto(url)
+        page.locator("[name=username]").fill("admin")
+        page.locator("[name=password]").fill(password)
+        page.locator("#login button").click()
+        expect(page.locator("#yard-list")).to_contain_text("ABC1D23")
+        truck = page.request.get(url + "/api/trucks/page").json()["items"][0]
+        documents = page.request.get(url + f"/api/nfe/truck/{truck['id']}").json()
+        assert len(documents) == 3
+        note = next(item for item in documents if item["fileName"] == "nota-2.pdf")
+        assert page.request.get(url + note["downloadUrl"]).body() == b"Anexo de teste 2"
+        assert "daily-" in restored("exec", "-T", "web", "ls", "/app/backups")
+        restored("exec", "-T", "web", "dotnet", "TruckYard.dll", "healthcheck")
+        page.close()
+
+
 def main():
-    with sync_playwright() as playwright, test_server() as (url, code):
+    with sync_playwright() as playwright, test_server() as (url, project, compose):
+        code = compose("exec", "-T", "web", "cat", "/app/data/first-access.txt")
+        password = "Ty1" + secrets.token_hex(16)
         browser = playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
         page = browser.new_page(locale="pt-BR", timezone_id="America/Sao_Paulo")
         page.set_default_timeout(10000)
@@ -289,7 +316,7 @@ def main():
         page.goto(url)
         page.locator("[name=code]").fill(code)
         page.locator("[name=username]").fill("admin")
-        page.locator("[name=password]").fill("Ty1" + secrets.token_hex(16))
+        page.locator("[name=password]").fill(password)
         page.locator("#login button").click()
         expect(page.locator("#logout")).to_be_visible()
         check_navigation(page)
@@ -308,10 +335,11 @@ def main():
         check_report(page)
         check_maintenance(page)
         check_roles(page)
+        check_restore(browser, project, compose, password)
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Frota, viagem, entregas, relatórios, manutenção, auditoria e perfis validados.")
+        print("Frota, viagem, entregas, relatórios, manutenção, auditoria, perfis e restauração validados.")
 
 
 if __name__ == "__main__":

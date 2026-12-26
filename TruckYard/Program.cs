@@ -10,7 +10,36 @@ using TruckYard.Services;
 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 Console.OutputEncoding = Encoding.UTF8;
 
-var builder = WebApplication.CreateBuilder(args);
+if (args is ["healthcheck"])
+{
+    Environment.ExitCode = await YardHealth.Probe();
+    return;
+}
+
+var maintenance = args is ["backup", ..] or ["restore", ..];
+var builder = WebApplication.CreateBuilder(maintenance ? [] : args);
+if (maintenance || !string.IsNullOrWhiteSpace(builder.Configuration["BackupDirectory"]))
+{
+    var store = BackupStore.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
+    if (maintenance)
+    {
+        try
+        {
+            if (args is ["backup"]) Console.WriteLine(store.Create(daily: false, DateTime.UtcNow));
+            else if (args is ["restore", var path]) store.Restore(path);
+            else throw new ArgumentException("Use backup ou restore <diretório>.");
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error.Message);
+            Environment.ExitCode = 1;
+        }
+        return;
+    }
+    builder.Services.AddSingleton(store);
+    builder.Services.AddHostedService<DailyBackup>();
+}
+builder.Services.AddHealthChecks().AddCheck<YardHealth>("database");
 
 builder.Services.AddControllersWithViews(options =>
     {
@@ -33,6 +62,7 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "data", "keys")));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddYardSecurity();
+builder.Services.AddRequestLimits();
 builder.Services.AddScoped<TruckService>();
 builder.Services.AddScoped<TripService>();
 builder.Services.AddScoped<MaintenanceService>();
@@ -68,6 +98,7 @@ app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
     api.UseMiddleware<YardChanges>();
 });
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.Use(async (context, next) =>
@@ -88,6 +119,7 @@ app.UseSwaggerUI(options => options.UseRequestInterceptor(
     "request.headers['X-CSRF-TOKEN'] = session.token; return request; }); }"));
 
 IResult Page() => Results.File(Path.Combine(ui, "index.html"), "text/html; charset=utf-8");
+app.MapHealthChecks("/health").AllowAnonymous();
 app.MapGet("/login.html", Page).AllowAnonymous();
 app.MapGet("/", (HttpContext context) =>
     Results.Redirect(context.User.IsInRole(Roles.Manager) ? "/dashboard.html" : "/patio.html")).RequireAuthorization();
