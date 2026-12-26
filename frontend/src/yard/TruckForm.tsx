@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { get, send } from '../api';
 import { statuses, type Driver, type Truck } from '../model';
-import { ActionForm, Modal, useAccount, useQuery } from '../shared';
+import { ActionForm, useAccount, useQuery } from '../shared';
 import { expectedState, type Actions } from './tasks';
 
 export function TruckForm({ truck: t, close, done }: Actions & { truck?: Truck }) {
@@ -10,16 +10,11 @@ export function TruckForm({ truck: t, close, done }: Actions & { truck?: Truck }
   const moving = t?.status === 'InTransit',
     locked = moving || !!t?.trip;
   const title = t ? 'Editar caminhão' : 'Novo caminhão';
-  if (!data)
-    return (
-      <Modal close={close} title={title}>
-        {error || 'Consultando motoristas…'}
-      </Modal>
-    );
   return (
     <ActionForm
       close={close}
       title={title}
+      saveDisabled={!data}
       label={t ? 'Salvar alterações' : 'Cadastrar caminhão'}
       onSave={async (v) => {
         await send(t ? 'trucks/' + t.id : 'trucks', t ? 'PUT' : 'POST', {
@@ -66,19 +61,23 @@ export function TruckForm({ truck: t, close, done }: Actions & { truck?: Truck }
           <small>Necessária para registrar cargas.</small>
         </>
       )}
-      <label>
-        Motorista
-        <select name="driverId" defaultValue={t?.driverId ?? 0} disabled={moving}>
-          <option value="0">Sem motorista</option>
-          {data
-            .filter((d) => !d.truckId || d.truckId === t?.id)
-            .map((d) => (
-              <option value={d.id} key={d.id}>
-                {d.name} · #{d.id}
-              </option>
-            ))}
-        </select>
-      </label>
+      {data ? (
+        <label>
+          Motorista
+          <select name="driverId" defaultValue={t?.driverId ?? 0} disabled={moving}>
+            <option value="0">Sem motorista</option>
+            {data
+              .filter((d) => !d.truckId || d.truckId === t?.id)
+              .map((d) => (
+                <option value={d.id} key={d.id}>
+                  {d.name} · #{d.id}
+                </option>
+              ))}
+          </select>
+        </label>
+      ) : (
+        <small role={error ? 'alert' : 'status'}>{error || 'Consultando motoristas…'}</small>
+      )}
       <small>
         Cadastre ou renove a CNH em <Link to="/motoristas.html">Motoristas</Link>.
       </small>
