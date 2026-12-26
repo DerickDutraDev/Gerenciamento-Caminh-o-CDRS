@@ -1,3 +1,6 @@
+import { downloadCsv } from './csv.js';
+import { renderDispatch } from './dispatch.js';
+
 await sessionReady;
 const byId = id => document.getElementById(id);
 const form = byId('range');
@@ -11,6 +14,9 @@ function dateField(date) {
 }
 
 function preset(days) {
+    for (const button of form.querySelectorAll('[data-days]')) {
+        button.setAttribute('aria-pressed', Number(button.dataset.days) === days);
+    }
     const date = new Date();
     end.value = dateField(date);
     date.setDate(date.getDate() - days + 1);
@@ -18,7 +24,8 @@ function preset(days) {
     form.requestSubmit();
 }
 
-function render({ total, vehicles }) {
+function render({ total, vehicles, dispatch }, first, last) {
+    renderDispatch(dispatch, first, last);
     renderMetrics(byId('metrics'), [
         ['enter', 'Entradas', total.entries],
         ['exit', 'Saídas', total.exits],
@@ -28,8 +35,8 @@ function render({ total, vehicles }) {
     const stays = total.stays === 1 ? '1 permanência' : total.stays + ' permanências';
     const loads = total.loads === 1 ? '1 carregamento' : total.loads + ' carregamentos';
     byId('counts').textContent = stays + ' · ' + loads;
-    const headers = document.querySelectorAll('thead th');
-    const body = document.querySelector('tbody');
+    const headers = byId('activity').querySelectorAll('thead th');
+    const body = byId('activity').querySelector('tbody');
     body.replaceChildren();
     for (const item of vehicles) {
         const row = body.insertRow();
@@ -49,25 +56,20 @@ function render({ total, vehicles }) {
         if (item.lateReturns) late.className = 'danger';
         for (const cell of row.cells) cell.dataset.label = headers[cell.cellIndex].textContent;
     }
-    document.querySelector('.empty').hidden = vehicles.length !== 0;
+    byId('activity').querySelector('.empty').hidden = vehicles.length !== 0;
     byId('results').hidden = false;
 }
 
 function download(vehicles, first, last) {
     const header = ['Placa', 'Entradas', 'Saídas', 'Permanências', 'Média no pátio (s)', 'Carregamentos',
         'Média de carga (s)', 'Retornos', 'Com previsão', 'Atrasados'];
-    const lines = vehicles.map(item => {
-        const plate = /^[\s]*[=+@-]/.test(item.plate) ? "'" + item.plate : item.plate;
-        return ['"' + plate.replaceAll('"', '""') + '"', item.entries, item.exits, item.stays,
-            item.averageYardSeconds?.toFixed(1).replace('.', ','), item.loads,
-            item.averageLoadingSeconds?.toFixed(1).replace('.', ','), item.returns, item.forecasts, item.lateReturns];
-    });
-    const csv = [header, ...lines].map(row => row.join(';')).join('\r\n');
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-    link.download = 'truckyard-' + first + '-a-' + last + '.csv';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    const rows = vehicles.map(item => [
+        item.plate, item.entries, item.exits, item.stays,
+        item.averageYardSeconds == null ? null : Number(item.averageYardSeconds.toFixed(1)), item.loads,
+        item.averageLoadingSeconds == null ? null : Number(item.averageLoadingSeconds.toFixed(1)),
+        item.returns, item.forecasts, item.lateReturns
+    ]);
+    downloadCsv('truckyard-' + first + '-a-' + last, header, rows);
 }
 
 form.onsubmit = async event => {
@@ -89,7 +91,7 @@ form.onsubmit = async event => {
         const data = await readJson('/api/dashboard/report?' + query);
         if (revision !== request) return;
         byId('period').textContent = from.toLocaleDateString('pt-BR') + ' a ' + final.toLocaleDateString('pt-BR') + ' · hora local';
-        render(data);
+        render(data, first, last);
         byId('export').disabled = !data.vehicles.length;
         byId('export').onclick = () => download(data.vehicles, first, last);
     } catch (error) {
@@ -99,6 +101,9 @@ form.onsubmit = async event => {
     }
 };
 
+form.oninput = () => {
+    for (const button of form.querySelectorAll('[data-days]')) button.removeAttribute('aria-pressed');
+};
 for (const button of form.querySelectorAll('[data-days]')) {
     button.onclick = () => preset(Number(button.dataset.days));
 }

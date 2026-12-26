@@ -15,7 +15,7 @@
                 <h1>Relatório da operação</h1>
                 <small id="period" role="status"></small>
             </div>
-            <button id="export" class="secondary" disabled><i class="icon report"></i>Exportar CSV</button>
+            <a href="/dashboard.html">Ver painel ao vivo →</a>
         </header>
         <form class="box" id="range">
             <label>De<input type="date" name="start" required></label>
@@ -30,10 +30,54 @@
         <p id="notice" role="alert"></p>
         <div id="results" hidden>
             <div id="metrics" class="metrics"></div>
-            <section class="box">
+            <div class="dispatch">
+                <section class="box" id="occupancy">
+                    <h2>Ocupação na saída</h2>
+                    <strong id="utilization"></strong>
+                    <div class="bar" aria-hidden="true"><span></span></div>
+                    <p id="weights"></p>
+                    <small id="coverage"></small>
+                </section>
+                <section class="box" id="deliveryStats">
+                    <h2>Resultado das entregas</h2>
+                    <small id="totalCargo"></small>
+                    <div id="distribution" class="bar" aria-hidden="true"></div>
+                    <div id="outcomes"></div>
+                </section>
+            </div>
+            <section class="box" id="dispatchHistory">
+                <div class="heading">
+                    <div>
+                        <h2>Histórico de saídas</h2>
+                        <small id="historyCount" role="status"></small>
+                    </div>
+                    <div class="buttons">
+                        <select id="vehicle" aria-label="Filtrar histórico por veículo"></select>
+                        <select id="driver" aria-label="Filtrar histórico por motorista"></select>
+                        <button class="secondary" id="exportHistory"><i class="icon report"></i>CSV de saídas</button>
+                    </div>
+                </div>
+                <div class="scroll">
+                    <table aria-label="Histórico de saídas">
+                        <thead><tr>
+                            <th>Veículo e motorista</th><th>Saída</th><th>Rota</th>
+                            <th>Ocupação</th><th>Entregas completas</th><th>Retorno</th>
+                        </tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <div class="empty" hidden>Nenhuma saída encontrada.</div>
+                <div class="buttons" id="pagination">
+                    <button class="secondary" id="previous">Anterior</button>
+                    <small id="page"></small>
+                    <button class="secondary" id="next">Próxima</button>
+                </div>
+            </section>
+            <section class="box" id="activity">
                 <div class="heading">
                     <h2>Atividade por veículo</h2>
                     <small id="counts"></small>
+                    <button id="export" class="secondary" disabled><i class="icon report"></i>CSV por veículo</button>
                 </div>
                 <div class="scroll">
                     <table>

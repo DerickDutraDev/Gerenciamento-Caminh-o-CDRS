@@ -4,7 +4,9 @@ const { role } = await sessionReady;
 const readOnly = role === 'Gestor';
 const $id = id => document.getElementById(id);
 let fleet = [];
-let selectedId = Number(new URLSearchParams(location.search).get('truck'));
+const params = new URLSearchParams(location.search);
+let selectedId = Number(params.get('truck'));
+let requestedTrip = params.get('trip');
 let selectionVersion = 0;
 let revision = 0;
 
@@ -24,7 +26,8 @@ function renderOverview() {
     $id('alerts').replaceChildren(...late.map(truck => {
         const item = document.createElement('button');
         item.className = 'plain';
-        item.textContent = truck.plate + ' · ' + truck.trip.destination + ' · ' + elapsed(truck.trip.expectedReturnAt);
+        item.textContent = truck.plate + ' · ' + truck.trip.destination + ' · ' + elapsed(truck.trip.expectedReturnAt)
+            + ' de atraso · ' + forecastLabel(truck.trip);
         item.onclick = () => {
             $id('scope').value = 'all';
             $id('search').value = truck.plate;
@@ -175,7 +178,8 @@ async function selectTruck(truck, preferredTrip, silent = false) {
             picker.add(new Option(route + ' · ' + state + ' #' + trip.id, trip.id));
         }
         picker.add(new Option('Sem viagem vinculada', ''));
-        if (preferredTrip !== undefined) picker.value = preferredTrip;
+        if (preferredTrip !== undefined && [...picker.options].some(option => option.value === preferredTrip))
+            picker.value = preferredTrip;
         picker.onchange = () => renderDocuments(cargos, trips, files);
         renderDocuments(cargos, trips, files);
         const upload = panel.querySelector('form');
@@ -232,7 +236,8 @@ async function refresh() {
         const selected = fleet.find(truck => truck.id === selectedId);
         const panel = $id('truckDetails');
         if (selected && !editing(panel)) {
-            await selectTruck(selected, $id('trip')?.value, true);
+            await selectTruck(selected, $id('trip')?.value ?? requestedTrip ?? undefined, true);
+            requestedTrip = null;
         }
     } catch (error) {
         showToast(error.message, 'error');
