@@ -34,7 +34,7 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 | --- | --- |
 | Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos e os relatórios. |
 | Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas e notas. |
-| Administrador | Também remove caminhões sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários e consulta a auditoria. |
+| Administrador | Também define a capacidade dos caminhões, remove veículos sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários e consulta a auditoria. |
 
 Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
 
@@ -42,11 +42,11 @@ A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token
 
 ## Demonstração
 
-1. Em **Motoristas**, cadastre um motorista de demonstração com a validade da CNH no futuro. No **Pátio**, abra **Novo caminhão**, informe a placa DEMO-01 e o modelo e selecione o motorista. Mantenha a situação inicial **Fora do pátio**.
+1. Em **Motoristas**, cadastre um motorista de demonstração com a validade da CNH no futuro. No **Pátio**, abra **Novo caminhão**, informe a placa DEMO-01, o modelo e o motorista. Como administrador, defina 1.000 kg de capacidade útil para o exemplo. Mantenha a situação inicial **Fora do pátio**.
 2. Em **Frota**, clique em **Entrada** ao lado da placa e confirme. Em **Pátio**, clique na placa e escolha **Carregar**.
-3. Clique em **Planejar viagem** e informe Campinas como origem e Santos como destino. Abra a placa novamente para **Adicionar carga**. Em **Cargas e documentos**, anexe uma nota de exemplo.
+3. Clique em **Planejar viagem** e informe Campinas como origem e Santos como destino. Abra a placa novamente para **Adicionar carga**. Informe 20 kg e use Guarujá como destino dessa carga. Em **Cargas e documentos**, selecione a carga e envie o XML de uma NF-e ou outro anexo.
 4. No **Pátio**, clique em **Iniciar viagem** e confira motorista e destino. Ao confirmar a saída, o caminhão deixa o pátio e aparece em **Em trânsito**.
-5. Quando o veículo voltar, use **Retorno** e confirme. No **Painel**, busque a placa e selecione a viagem concluída para consultar horários, cargas e notas.
+5. Quando o veículo voltar, use **Retorno** e confirme. No **Painel**, busque a placa e selecione a viagem concluída e escolha **Registrar entrega**. Para uma entrega parcial, informe 15 kg e o motivo. O painel registra 5 kg de retorno.
 
 ![Painel com a distribuição da frota, últimas movimentações e consulta de viagens por placa](docs/historico.png)
 
@@ -58,14 +58,51 @@ A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token
 | Dois operadores planejam destinos diferentes para a mesma placa | Apenas uma viagem fica aberta. A outra tentativa recebe HTTP 409, inclusive se a primeira viagem ainda aguarda a saída. |
 | Dois caminhões do mesmo modelo, com placas diferentes | Podem viajar ao mesmo tempo, na mesma rota ou em rotas diferentes, cada um com seu motorista e seus documentos. |
 | A carga começa antes da partida | O caminhão continua no pátio. A saída encerra o carregamento, registra a partida e retira o veículo da lista do pátio. |
-| Anexar várias NF-e à mesma viagem | Cada envio cria um anexo independente. Arquivos com nomes iguais mantêm conteúdos distintos. |
+| Anexar várias NF-e à mesma viagem | O sistema aceita documentos diferentes, mesmo com nomes iguais. Bloqueia conteúdo repetido ou uma chave fiscal já registrada. |
 | Uma rota foi cancelada e outra foi planejada enquanto a tela estava aberta | A operação que ainda aponta para a viagem anterior é recusada. O operador precisa conferir o destino atual. |
 | Alterar a placa durante uma viagem | A troca de placa fica bloqueada desde o planejamento até o cancelamento ou retorno. O identificador interno preserva o histórico após uma correção de placa. |
 | Registrar carga ou nota sem viagem aberta | O registro fica em **Sem viagem vinculada** e permanece avulso quando uma nova viagem é planejada. Cargas exigem descrição e peso positivo. Veículos com cargas ou notas não podem ser excluídos. |
 
 Uma viagem está aberta enquanto não foi concluída nem cancelada. Somente o retorno da viagem que partiu a conclui. O cancelamento exige justificativa e só é permitido antes da saída. Uma movimentação de portaria também pode ocorrer sem roteiro planejado.
 
-**Escopo das NF-e.** O TruckYard guarda anexos por caminhão e viagem. A associação ocorre no nível da viagem, sem vincular cada arquivo a uma mercadoria específica. O sistema não valida a chave de acesso fiscal, a autenticidade do documento ou o reenvio da mesma nota.
+### Capacidade e reenvios
+
+O administrador informa a **capacidade útil** em **Frota → Editar cadastro**. Caminhões antigos continuam sem capacidade definida até o preenchimento. Informe o valor real para liberar novas cargas. O sistema aceita de 0,01 a 1.000.000 kg com até duas casas decimais. O teto é técnico. O limite de cada caminhão vem do cadastro.
+
+- A carga exige caminhão no pátio e fora de manutenção. A API soma os pesos da viagem e das cargas avulsas em aberto, inclusive quando a rota é planejada depois do carregamento. A conferência ocorre no lançamento, na redução da capacidade e na saída.
+- O retorno libera a capacidade e preserva o histórico. Avulsas anteriores à atualização permanecem na conta até a próxima entrada.
+- Para outro volume de mesma descrição e peso, informe um **lote** distinto. O sistema recusa repetições sem lote e também o uso de um lote já associado a uma carga ativa do veículo.
+- A verificação ocorre na transação de escrita do SQLite. Os identificadores das operações persistem entre sessões e contas. Repetir uma operação concluída devolve o registro anterior. Reutilizar a identificação com dados diferentes gera conflito.
+
+### NF-e e comprovantes
+
+No **Painel**, selecione placa, viagem e, opcionalmente, uma carga. Cada carga aceita vários documentos. O servidor confere se a carga pertence ao caminhão e à viagem. O limite por arquivo é 10 MiB.
+
+O leitor aceita XML `NFe` ou `nfeProc` de NF-e modelo 55 com chave numérica. Ele extrai a chave e o nome do destinatário quando disponível. Confere o dígito verificador, o modelo, a série, o número e a chave do protocolo quando presente, conforme o [Manual de Orientação do Contribuinte](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/VisaoGeral.html) e o [leiaute da NF-e](https://moc.sped.fazenda.pr.gov.br/NFe_NFCe/Leiaute.html). A leitura local não valida assinatura digital, esquema fiscal completo ou autorização da Sefaz.
+
+PDFs e imagens aceitam chave manual opcional. O índice único da chave vale para toda a instalação. O servidor também compara o SHA-256 dos arquivos, inclusive os antigos que ainda estejam em disco. Arquivos diferentes sem chave podem representar a mesma nota. Não há OCR nem extração retroativa de chaves.
+
+### Entregas por destino
+
+Cada carga pode ter um destino próprio. Sem preenchimento, a tela mostra o destino principal da viagem. Depois da saída, o operador pode registrar o resultado no painel, inclusive após o retorno.
+
+| Resultado | Peso entregue | Retorno |
+| --- | --- | --- |
+| Completa | Peso integral | Zero |
+| Parcial | Maior que zero e menor que o peso da carga | Saldo |
+| Recusa ou devolução | Zero | Peso integral |
+
+Resultados diferentes de entrega completa exigem motivo. Cada carga tem um resultado definitivo. Repetir o mesmo resultado preserva o lançamento. Tentar sobrescrevê-lo gera conflito. O saldo de retorno usa os dados informados pelo operador.
+
+### Integração com a API
+
+| Rota | Campos |
+| --- | --- |
+| `POST /api/cargo` | JSON com `truckId`, `expectedTripId`, `operationId`, `description`, `weightKg` e os campos opcionais `lot` e `destination`. |
+| `POST /api/nfe/upload/{truckId}` | `expectedTripId` e `operationId` na URL. Envie `file` e, se necessário, `cargoId` e `accessKey` como multipart. |
+| `PUT /api/cargo/{id}/delivery` | JSON com `truckId`, `tripId`, `outcome` (`Delivered`, `Partial`, `Refused` ou `Returned`), `deliveredKg` e `reason`. |
+
+**Mudança para clientes da API.** Nos dois POSTs, gere um UUID para cada novo lançamento e reutilize o mesmo `operationId` nas tentativas após falha de conexão. Informe em `expectedTripId` a viagem vista pelo operador ou zero para um registro avulso. O servidor responde com HTTP 400 se faltar um identificador e 409 se a viagem mudou antes de um novo lançamento.
 
 ## Motoristas e manutenção
 
@@ -110,7 +147,7 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 | ASP.NET Core 10 com interface HTML e JavaScript na mesma aplicação | O navegador usa a mesma origem e sessão da API. O Compose executa um único serviço web. |
 | EF Core e SQLite em volume persistente | Simplificam a instalação em uma unidade. O SQLite serializa as escritas. Uma expansão para várias instâncias exigiria rever o banco e o armazenamento de anexos. |
 | Chave de placa calculada e dois índices únicos | [PlateKey](TruckYard/Data/AppDbContext.cs) ignora hífens, espaços e diferenças de caixa. O índice parcial de viagens usa `TruckId` quando `CompletedAt` e `CancelledAt` são nulos. As restrições continuam valendo para gravações diretas no SQLite. |
-| Conferência da viagem dentro da transação | A interface envia `expectedTripId` nas alterações de situação, movimentações, cargas e anexos. Zero significa que o operador viu o caminhão sem viagem. Omitir o campo mantém a compatibilidade com clientes que usam a viagem atual e dispensa essa conferência. |
+| Conferência da viagem dentro da transação | A interface envia `expectedTripId` nas alterações de situação, movimentações, cargas e anexos. Zero significa que o operador viu o caminhão sem viagem. O campo é obrigatório para cargas e anexos. Nas movimentações e edições do caminhão, clientes anteriores podem omiti-lo. |
 | Anexos fora da pasta pública | O servidor gera um nome de armazenamento independente do nome original. O download exige autenticação. Se a gravação for recusada, a aplicação remove o arquivo recém-enviado. Para restaurar o sistema, preserve juntos os volumes `dados` e `notas`. |
 
 ### Atualização de bases antigas
@@ -144,7 +181,8 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
-| Docker e navegador | Sessão, persistência entre requisições, edição da placa, envio de duas notas e histórico após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
+| Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
+| Docker e navegador | Sessão, persistência entre requisições, edição da placa, importação de XML, anexos e entrega parcial após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
 A CI trata os avisos das regras recomendadas do .NET 10 como erros e verifica a sintaxe dos módulos JavaScript. Para executar a análise de C# com Docker, use o comando abaixo.
 
@@ -184,7 +222,7 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, anexa dois documentos e confere o histórico após o retorno. Ao terminar, remove a instância de teste e seus volumes.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Ao terminar, remove a instância de teste e seus volumes.
 
 Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
 
