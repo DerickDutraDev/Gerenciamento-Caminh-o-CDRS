@@ -49,7 +49,16 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
+var ui = Path.Combine(app.Environment.ContentRootPath, "Pages", "ui");
+var assets = Path.Combine(ui, "assets");
+if (Directory.Exists(assets))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        RequestPath = "/ui/assets",
+        FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(assets)
+    });
+}
 app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), ApiProblems.Configure);
 app.UseAuthentication();
 app.UseAuthorization();
@@ -71,16 +80,17 @@ app.UseSwaggerUI(options => options.UseRequestInterceptor(
     "return fetch('/api/session').then(r => r.json()).then(session => { " +
     "request.headers['X-CSRF-TOKEN'] = session.token; return request; }); }"));
 
-IResult Page(string file) => Results.File(Path.Combine(app.Environment.ContentRootPath, "Pages", file), "text/html; charset=utf-8");
+IResult Page() => Results.File(Path.Combine(ui, "index.html"), "text/html; charset=utf-8");
+app.MapGet("/login.html", Page).AllowAnonymous();
 app.MapGet("/", (HttpContext context) =>
     Results.Redirect(context.User.IsInRole(Roles.Manager) ? "/dashboard.html" : "/patio.html")).RequireAuthorization();
-app.MapGet("/patio.html", () => Page("patio.html")).RequireAuthorization("Operate");
-app.MapGet("/dashboard.html", () => Page("dashboard.html")).RequireAuthorization();
-app.MapGet("/motoristas.html", () => Page("gestao.html")).RequireAuthorization();
-app.MapGet("/manutencao.html", () => Page("gestao.html")).RequireAuthorization();
-app.MapGet("/relatorios.html", () => Page("relatorios.html")).RequireAuthorization();
-app.MapGet("/auditoria.html", () => Page("auditoria.html")).RequireAuthorization("Admin");
-app.MapGet("/admin.html", () => Page("admin.html")).RequireAuthorization("Admin");
+app.MapGet("/patio.html", Page).RequireAuthorization("Operate");
+app.MapGet("/dashboard.html", Page).RequireAuthorization();
+app.MapGet("/motoristas.html", Page).RequireAuthorization();
+app.MapGet("/manutencao.html", Page).RequireAuthorization();
+app.MapGet("/relatorios.html", Page).RequireAuthorization();
+app.MapGet("/auditoria.html", Page).RequireAuthorization("Admin");
+app.MapGet("/admin.html", Page).RequireAuthorization("Admin");
 app.MapControllers().RequireAuthorization();
 
 app.Run();

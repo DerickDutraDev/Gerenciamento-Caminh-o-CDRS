@@ -1,3 +1,13 @@
+FROM node:24-bookworm-slim AS frontend
+WORKDIR /src/frontend
+COPY frontend/package*.json ./
+RUN npm ci --no-fund --no-audit
+COPY frontend/ .
+RUN npm run build
+
+FROM frontend AS frontend-tests
+RUN npm test
+
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY TruckYard/ .
@@ -23,6 +33,7 @@ COPY --from=report /coverage/ /
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /out .
+COPY --from=frontend /src/TruckYard/Pages/ui ./Pages/ui
 RUN mkdir -p data uploads && chown -R app:app data uploads
 USER app
 EXPOSE 8080

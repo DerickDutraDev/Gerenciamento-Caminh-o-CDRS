@@ -2,7 +2,7 @@
 
 [![Integração contínua](https://github.com/DerickDutraDev/Gerenciamento-Caminh-o-CDRS/actions/workflows/truckyard.yml/badge.svg?branch=main)](https://github.com/DerickDutraDev/Gerenciamento-Caminh-o-CDRS/actions/workflows/truckyard.yml)
 
-Aplicação de portaria para registrar entradas e saídas pela placa, consultar o pátio e acompanhar cargas e documentos de cada veículo. A interface usa HTML e JavaScript, a API usa ASP.NET Core 10 e o banco é SQLite.
+Aplicação de portaria para registrar entradas e saídas pela placa, consultar o pátio e acompanhar cargas e documentos de cada veículo. A interface usa React 19 com TypeScript, a API usa ASP.NET Core 10 e o banco é SQLite.
 
 ![Pátio com veículos em carga, em descarga e com viagem planejada](docs/patio.png)
 
@@ -17,6 +17,8 @@ docker compose up --build -d
 ```
 
 Abra o [TruckYard](http://localhost:8080). O Compose escuta na interface local e usa a porta definida em `TRUCKYARD_PORT` ou 8080. A aplicação executa as migrações na inicialização. Os volumes `dados` e `notas` armazenam o SQLite, as chaves de sessão e os anexos.
+
+O Docker compila o frontend com Node.js 24 e Vite. A imagem final contém o runtime do ASP.NET e os arquivos compilados. Para executar com Compose, basta ter o Docker instalado.
 
 ### Primeiro acesso
 
@@ -39,6 +41,20 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
 
 A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token` no cabeçalho `X-CSRF-TOKEN` das operações de escrita, mantendo os cookies. Depois de entrar com `POST /api/session/login` (campos `username` e `password`), consulte a sessão de novo para obter o token autenticado. O painel e o Swagger fazem isso automaticamente.
+
+### Desenvolvimento do frontend
+
+Com a aplicação do Compose em execução na porta 8080, use Node.js 24 e npm em outro terminal.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Abra o endereço exibido pelo Vite, normalmente [localhost:5173](http://localhost:5173). O servidor encaminha as chamadas de `/api` para `http://127.0.0.1:8080`. As duas interfaces usam a mesma base de dados. Para aplicar as alterações à versão servida na porta 8080, execute `docker compose up --build -d` na raiz.
+
+Para executar diretamente com o SDK .NET 10, rode `npm ci` e `npm run build` em `frontend` antes de iniciar `dotnet run --project TruckYard` na raiz. Os arquivos gerados em `TruckYard/Pages/ui` ficam fora do Git.
 
 ## Demonstração
 
@@ -158,7 +174,8 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 
 | Decisão | Motivo e consequência |
 | --- | --- |
-| ASP.NET Core 10 com interface HTML e JavaScript na mesma aplicação | O navegador usa a mesma origem e sessão da API. O Compose executa um único serviço web. |
+| React com TypeScript estrito | As [telas](frontend/src/main.tsx) são carregadas sob demanda. Componentes e hooks [compartilhados](frontend/src/shared.tsx) tratam formulários, estados de envio e cancelamento de consultas antigas. |
+| Vite e ASP.NET Core 10 no mesmo serviço | O servidor mantém os endereços `.html` e autoriza o acesso por perfil. O [cliente HTTP](frontend/src/api.ts) usa o cookie da sessão e envia o token antifalsificação nas gravações, inclusive no envio de documentos. |
 | EF Core e SQLite em volume persistente | Simplificam a instalação em uma unidade. O SQLite serializa as escritas. Uma expansão para várias instâncias exigiria rever o banco e o armazenamento de anexos. |
 | Chave de placa calculada e dois índices únicos | [PlateKey](TruckYard/Data/AppDbContext.cs) ignora hífens, espaços e diferenças de caixa. O índice parcial de viagens usa `TruckId` quando `CompletedAt` e `CancelledAt` são nulos. As restrições continuam valendo para gravações diretas no SQLite. |
 | Conferência da viagem dentro da transação | A interface envia `expectedTripId` nas alterações de situação, movimentações, cargas e anexos. Zero significa que o operador viu o caminhão sem viagem. O campo é obrigatório para cargas e anexos. Nas movimentações e edições do caminhão, clientes anteriores podem omiti-lo. |
@@ -200,9 +217,16 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
+| React e TypeScript | Navegação por perfil, envio repetido, respostas fora de ordem, token da sessão, períodos e exportação CSV | [Componentes e hooks](frontend/src/ui.test.tsx) e [formatação](frontend/src/format.test.ts) |
 | Docker e navegador | Sessão, persistência entre requisições, edição da placa, importação de XML, anexos e entrega parcial após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
-A CI trata os avisos das regras recomendadas do .NET 10 como erros e verifica a sintaxe dos módulos JavaScript. Para executar a análise de C# com Docker, use o comando abaixo.
+A CI verifica os tipos, compila o frontend e roda os testes do Vitest com React Testing Library. A análise do .NET 10 trata os avisos das regras recomendadas como erros. Execute as mesmas etapas com Docker.
+
+```sh
+docker build --target frontend-tests --output type=cacheonly .
+```
+
+Para validar o frontend localmente, execute `npm test` e `npm run build` na pasta `frontend` após `npm ci`. O comando `npm run check` verifica apenas os tipos.
 
 ```sh
 docker build --target analysis --output type=cacheonly .
@@ -240,7 +264,7 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Ao terminar, remove a instância de teste e seus volumes.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também valida os indicadores e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao terminar, remove a instância de teste e seus volumes.
 
 Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
 
@@ -258,4 +282,4 @@ O [fluxo do GitHub Actions](.github/workflows/truckyard.yml) valida pull request
 
 ## Créditos
 
-A tela de entrada usa uma [fotografia de Quintin Gellar](https://www.pexels.com/photo/white-volvo-semi-truck-on-side-of-road-2199293/). Os arquivos de [Manrope](TruckYard/wwwroot/assets/manrope-LICENSE.txt) e [Bootstrap Icons](TruckYard/wwwroot/assets/icons-LICENSE.txt) são servidos localmente.
+A tela de entrada usa uma [fotografia de Quintin Gellar](https://www.pexels.com/photo/white-volvo-semi-truck-on-side-of-road-2199293/). Os arquivos de [Manrope](frontend/public/assets/manrope-LICENSE.txt) e [Bootstrap Icons](frontend/public/assets/icons-LICENSE.txt) são servidos localmente.

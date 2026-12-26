@@ -190,6 +190,57 @@ def check_report(page):
     expect(page.locator("#utilization")).to_have_text("20%")
 
 
+def check_maintenance(page):
+    page.locator('a[href="/manutencao.html"]').click()
+    truck = page.locator("#list .line").filter(has_text="ABC1D23")
+    truck.get_by_role("button", name="Iniciar").click()
+    page.locator("[name=description]").fill("Revisão dos freios")
+    page.locator("[name=odometerKm]").fill("13000")
+    submit(page)
+    expect(truck).to_contain_text("Em manutenção")
+    truck.get_by_role("button", name="Concluir").click()
+    page.locator("[name=nextServiceKm]").fill("20000")
+    submit(page)
+    expect(truck).to_contain_text("Em dia")
+    truck.get_by_role("button", name="Histórico").click()
+    expect(page.locator(".work")).to_contain_text("Revisão dos freios")
+    expect(page.locator(".work")).to_contain_text("Concluída")
+    page.locator("#close").click()
+
+
+def check_roles(page):
+    page.locator('a[href="/admin.html"]').click()
+    page.locator("#settings [name=name]").fill("CD Campinas")
+    page.locator("#settings button").click()
+    expect(page.locator(".site")).to_contain_text("CD Campinas")
+    password = "Tx1" + secrets.token_hex(16)
+    page.locator("#create [name=username]").fill("consulta")
+    page.locator("#create [name=password]").fill(password)
+    page.locator("#create [name=role]").select_option("Gestor")
+    page.locator("#create button").click()
+    expect(page.locator("#users")).to_contain_text("consulta")
+
+    page.locator('nav a[href="/auditoria.html"]').click()
+    page.locator("[name=plate]").fill("abc-1d23")
+    with page.expect_response(lambda response: "audit?plate=abc-1d23" in response.url):
+        page.locator("#filters button").click()
+    entry = page.locator("#events details").filter(has_text="Viagem concluída").first
+    entry.locator("summary").click()
+    expect(entry.locator(".changes")).to_contain_text("Retorno")
+    page.locator("#logout").click()
+    page.locator("[name=username]").fill("consulta")
+    page.locator("[name=password]").fill(password)
+    page.locator("#login button").click()
+    expect(page.locator("h1")).to_have_text("Painel da operação")
+    expect(page.locator('nav a[href="/admin.html"], nav a[href="/patio.html"]')).to_have_count(0)
+    page.locator(".truck-item").filter(has_text="ABC1D23").click()
+    expect(page.locator("#cargos")).to_contain_text("Parcial")
+    expect(page.locator(".upload-row")).to_have_count(0)
+    page.locator('a[href="/motoristas.html"]').click()
+    expect(page.locator("#list")).to_contain_text("Ana Lima")
+    expect(page.locator("#create, #list button")).to_have_count(0)
+
+
 def main():
     with sync_playwright() as playwright, test_server() as (url, code):
         browser = playwright.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
@@ -206,10 +257,12 @@ def main():
         vehicle = register_fleet(page)
         round_trip(page, vehicle)
         check_report(page)
+        check_maintenance(page)
+        check_roles(page)
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Cadastro, placa, documentos, viagem, retorno, indicadores e CSV validados.")
+        print("Frota, viagem, entregas, relatórios, manutenção, auditoria e perfis validados.")
 
 
 if __name__ == "__main__":
