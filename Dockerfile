@@ -34,7 +34,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /out .
 COPY --from=frontend /src/TruckYard/Pages/ui ./Pages/ui
-RUN mkdir -p data uploads && chown -R app:app data uploads
+RUN mkdir -p data uploads backups && chown -R app:app data uploads backups
 USER app
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "TruckYard.dll"]

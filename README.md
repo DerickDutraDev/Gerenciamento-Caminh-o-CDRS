@@ -16,7 +16,7 @@ cd Gerenciamento-Caminh-o-CDRS
 docker compose up --build -d
 ```
 
-Abra o [TruckYard](http://localhost:8080). O Compose escuta na interface local e usa a porta definida em `TRUCKYARD_PORT` ou 8080. A aplicação executa as migrações na inicialização. Os volumes `dados` e `notas` armazenam o SQLite, as chaves de sessão e os anexos.
+Abra o [TruckYard](http://localhost:8080). O Compose escuta na interface local e usa a porta definida em `TRUCKYARD_PORT` ou 8080. A aplicação executa as migrações na inicialização. Os volumes `dados` e `notas` armazenam o SQLite, as chaves de sessão e os anexos. O volume `snapshots` guarda as cópias locais. Use `docker compose ps` para conferir a saúde do serviço.
 
 O Docker compila o frontend com Node.js 24 e Vite. A imagem final contém o runtime do ASP.NET e os arquivos compilados. Para executar com Compose, basta ter o Docker instalado.
 
@@ -41,6 +41,45 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
 
 A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token` no cabeçalho `X-CSRF-TOKEN` das operações de escrita, mantendo os cookies. Depois de entrar com `POST /api/session/login` (campos `username` e `password`), consulte a sessão de novo para obter o token autenticado. O painel e o Swagger fazem isso automaticamente.
+
+### Limites e disponibilidade
+
+A [política de requisições](TruckYard/Security/RequestLimits.cs) usa janelas de um minuto por processo. Login e primeiro acesso compartilham 12 pedidos por IP. Nas outras rotas da API, cada conta tem 300 leituras e 90 gravações por minuto. Para chamadas anônimas, vale o IP da conexão. Ao exceder um limite, a API responde com HTTP 429, código `rate_limited` e o tempo de espera em segundos no cabeçalho `Retry-After`. O bloqueio de conta após cinco falhas de login continua independente. Revise os limites e a identificação do IP antes de usar um proxy compartilhado.
+
+O Docker consulta [`/health`](http://localhost:8080/health) a cada 30 segundos e marca o contêiner como `unhealthy` após três falhas consecutivas fora do período de inicialização. A sonda consulta a configuração da unidade no banco. Ela responde com HTTP 200 ou 503 sem expor caminhos, registros ou detalhes da exceção. Acompanhe os erros com `docker compose logs web`. A sonda não testa anexos nem envia alertas externos.
+
+### Backup e restauração
+
+Com o Compose, o [serviço de backup](TruckYard/Services/DailyBackup.cs) verifica na inicialização e a cada 15 minutos se já existe uma cópia do dia em UTC. Após o primeiro cadastro, mantém as sete cópias diárias mais recentes. As cópias manuais são preservadas. O [processo](TruckYard/Services/BackupStore.cs) usa a API de backup do SQLite com a aplicação em funcionamento, copia os anexos referenciados pelo banco e registra hashes SHA-256. Apenas cópias concluídas são publicadas. A recuperação exige novo login porque as chaves de sessão ficam fora da cópia.
+
+O volume local também pode ser perdido com o disco ou com `docker compose down -v`. Guarde uma cópia em armazenamento externo com acesso restrito. O backup contém contas, histórico e documentos e não é criptografado pela aplicação. Os hashes permitem identificar danos acidentais. Use uma origem confiável para restaurar.
+
+Para criar uma cópia manual e exportá-la para fora do repositório, execute no PowerShell a partir da raiz.
+
+```powershell
+$origem = docker compose exec -T web dotnet TruckYard.dll backup
+if ($LASTEXITCODE -ne 0) { throw "Falha no backup" }
+$destino = Join-Path $HOME ("TruckYard-" + (Split-Path $origem -Leaf))
+docker compose cp "web:$origem" $destino
+```
+
+Para testar a recuperação, use a pasta exportada em `$destino`. Os comandos criam outro projeto com volumes vazios e porta local aleatória. Se os volumes de dados ou anexos já estiverem em uso, a restauração é recusada.
+
+```powershell
+$projeto = "truckyard-recuperacao-" + [guid]::NewGuid().ToString("N")
+docker compose -p $projeto run --rm --build --no-deps -v "${destino}:/copia:ro" web restore /copia
+if ($LASTEXITCODE -ne 0) { throw "Falha na restauração" }
+$portaAnterior = $env:TRUCKYARD_PORT
+try {
+    $env:TRUCKYARD_PORT = "0"
+    docker compose -p $projeto up -d --wait
+    docker compose -p $projeto port web 8080
+} finally {
+    $env:TRUCKYARD_PORT = $portaAnterior
+}
+```
+
+Entre pelo endereço exibido, confira uma viagem e baixe um anexo. Para parar a instância recuperada preservando os volumes, use `docker compose -p $projeto down`.
 
 ### Desenvolvimento do frontend
 
@@ -196,9 +235,11 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 | Vite e ASP.NET Core 10 no mesmo serviço | O servidor mantém os endereços `.html` e autoriza o acesso por perfil. O [cliente HTTP](frontend/src/api.ts) usa o cookie da sessão e envia o token antifalsificação nas gravações, inclusive no envio de documentos. |
 | EF Core e SQLite em volume persistente | Simplificam a instalação em uma unidade. O SQLite serializa as escritas. Uma expansão para várias instâncias exigiria rever o banco e o armazenamento de anexos. |
 | Chave de placa calculada e dois índices únicos | [PlateKey](TruckYard/Data/AppDbContext.cs) ignora hífens, espaços e diferenças de caixa. O índice parcial de viagens usa `TruckId` quando `CompletedAt` e `CancelledAt` são nulos. As restrições continuam valendo para gravações diretas no SQLite. |
+| Controle de concorrência | A interface envia `expectedVersion` nas edições de caminhão, alterações de situação, vínculos, movimentações e planejamento. A previsão e o cancelamento usam a versão da viagem. A conferência ocorre na transação de escrita. Uma versão desatualizada gera HTTP 409. |
+| Reenvio de planejamento e movimentação | O formulário mantém um `operationId` durante as tentativas de envio. O banco garante unicidade por tipo de registro. Um reenvio com os mesmos dados devolve o registro original mesmo após retorno ou cancelamento. Alterar os dados com o mesmo identificador gera HTTP 409. Clientes antigos que omitem os novos campos continuam sujeitos às regras de estado, sem a garantia contra reenvios tardios. |
 | Conferência da viagem dentro da transação | A interface envia `expectedTripId` nas alterações de situação, movimentações, cargas e anexos. Zero significa que o operador viu o caminhão sem viagem. O campo é obrigatório para cargas e anexos. Nas movimentações e edições do caminhão, clientes anteriores podem omiti-lo. |
 | Dados preservados na saída | A mesma transação registra a placa, o motorista e seu identificador, a viagem, o peso validado e a capacidade. O [relatório de expedição](TruckYard/Data/DispatchReport.cs) mantém os valores após edições de cadastro e distingue motoristas homônimos. |
-| Anexos fora da pasta pública | O servidor gera um nome de armazenamento independente do nome original. O download exige autenticação. Se a gravação for recusada, a aplicação remove o arquivo recém-enviado. Para restaurar o sistema, preserve juntos os volumes `dados` e `notas`. |
+| Anexos fora da pasta pública | O servidor gera um nome de armazenamento independente do nome original. O download exige autenticação. Se a gravação for recusada, a aplicação remove o arquivo recém-enviado. O backup reúne o banco e os arquivos vinculados na mesma cópia. |
 
 ### Atualização de bases antigas
 
@@ -235,6 +276,8 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
+| Concorrência e limites | Duas contas alteram o mesmo cadastro, uma saída chega após o retorno e o login atinge a cota | [Confiabilidade](TruckYard/tests/TruckYard.Tests/ReliabilityTests.cs) |
+| Recuperação | Banco e anexos, retenção, cópias corrompidas, destino ocupado e indisponibilidade da unidade | [Backups e disponibilidade](TruckYard/tests/TruckYard.Tests/BackupTests.cs) |
 | React e TypeScript | Navegação por perfil, temas, seleção nos gráficos, envio repetido, respostas fora de ordem, token da sessão, períodos e exportação CSV | [Componentes e hooks](frontend/src/ui.test.tsx) e [formatação](frontend/src/format.test.ts) |
 | Docker e navegador | Sessão, persistência entre requisições, edição da placa, importação de XML, anexos e entrega parcial após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
@@ -292,7 +335,7 @@ O [teste](scripts/test_load.py) cria uma instância temporária com veículos, m
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao terminar, remove a instância de teste e seus volumes.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao final, restaura uma cópia em outro projeto Compose, confirma o login, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
 
 Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
 

@@ -41,6 +41,7 @@ public sealed class ApiProblems : IAlwaysRunResultFilter
             409 => ("conflict", "A operação conflita com o estado atual."),
             413 => ("too_large", "O arquivo excede o tamanho permitido."),
             415 => ("unsupported_media_type", "Formato de envio não aceito."),
+            429 => ("rate_limited", "Limite de solicitações atingido. Aguarde até um minuto e tente novamente."),
             >= 500 => ("internal_error", "Não foi possível concluir a operação. Tente novamente."),
             _ => ("request_error", "Não foi possível processar a solicitação.")
         };

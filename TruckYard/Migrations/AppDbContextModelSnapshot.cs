@@ -270,7 +270,13 @@ namespace TruckYard.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("OperationId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Plate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestHash")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("Timestamp")
@@ -286,6 +292,9 @@ namespace TruckYard.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique();
 
                     b.HasIndex("Timestamp");
 
@@ -384,14 +393,26 @@ namespace TruckYard.Migrations
                     b.Property<DateTime?>("ExpectedReturnAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("OperationId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Origin")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestHash")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("TruckId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid>("Version")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique();
 
                     b.HasIndex("TruckId")
                         .IsUnique()
@@ -443,6 +464,9 @@ namespace TruckYard.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 

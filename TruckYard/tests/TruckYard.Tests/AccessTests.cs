@@ -53,6 +53,11 @@ public class AccessTests : ApiTest
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/api/admin/performance")).StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await http.GetAsync("/auditoria.html")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.DeleteAsync("/api/trucks/1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/admin/settings", new { name = "Teste" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/admin/users/1", new { role = Roles.Admin, active = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/admin/users/1/password", new { password })).StatusCode);
+        var restricted = new { plate = "DEF1234", status = "Available", capacityKg = 500 };
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/trucks", restricted)).StatusCode);
         var truck = new { plate = "ABC1234", status = "Available" };
         Assert.Equal(expected, (await http.PostAsJsonAsync("/api/trucks", truck)).StatusCode);
     }
@@ -113,6 +118,9 @@ public class AccessTests : ApiTest
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/drivers", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/trucks/1/mileage", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/trucks/1/maintenance", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/cargo/1/delivery", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/drivers/1", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/trucks/1/maintenance/1/finish", new { })).StatusCode);
         var forecast = await http.PutAsJsonAsync("/api/trucks/1/trips/1/forecast",
             new { expectedReturnAt = DateTime.UtcNow.AddHours(2) });
         Assert.Equal(HttpStatusCode.Forbidden, forecast.StatusCode);

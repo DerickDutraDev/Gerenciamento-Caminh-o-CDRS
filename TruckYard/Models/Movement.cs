@@ -3,6 +3,10 @@ namespace TruckYard.Models;
 public class Movement
 {
     public int Id { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? OperationId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RequestHash { get; set; }
 
     public MovementType Type { get; set; }
 

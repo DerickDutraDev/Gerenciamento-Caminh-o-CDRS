@@ -79,7 +79,7 @@ public sealed class FleetQuery(AppDbContext db)
         return await query
             .Select(t => new
             {
-                t.Id, t.Plate, t.Model, t.DriverName, t.IsInYard, t.LastUpdate,
+                t.Id, t.Version, t.Plate, t.Model, t.DriverName, t.IsInYard, t.LastUpdate,
                 t.DriverId, t.CapacityKg, t.OdometerKm, t.NextServiceKm,
                 ServiceState = FleetService.ServiceState(t.OdometerKm, t.NextServiceKm),
                 LicenseState = Driver.LicenseState(t.Driver == null ? null : t.Driver.LicenseExpiresOn, today),
@@ -90,7 +90,7 @@ public sealed class FleetQuery(AppDbContext db)
                 LoadingSince = t.Intervals.Where(i => i.Kind == ActivityKind.Loading && i.EndedAt == null)
                     .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
                 Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null && trip.CancelledAt == null)
-                    .Select(trip => new { trip.Id, trip.Origin, trip.Destination, trip.DepartedAt,
+                    .Select(trip => new { trip.Id, trip.Version, trip.Origin, trip.Destination, trip.DepartedAt,
                         trip.ExpectedReturnAt, trip.EstimatedFromHistory })
                     .FirstOrDefault()
             }).ToListAsync(token);

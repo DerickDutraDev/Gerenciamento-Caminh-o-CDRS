@@ -45,7 +45,12 @@ function Details({ truck: t, open, close, done }: Actions & { truck: Truck }) {
   const choose = (kind: Extract<Task, { truck: Truck }>['kind']) => () => open({ kind, truck: t });
   function change(status: Status) {
     void run(async () => {
-      await send(path, 'PUT', { status, expectedStatus: t.status, expectedTripId: t.trip?.id ?? 0 });
+      await send(path, 'PUT', {
+        status,
+        expectedVersion: t.version,
+        expectedStatus: t.status,
+        expectedTripId: t.trip?.id ?? 0,
+      });
       done('Situação atualizada');
     });
   }
@@ -171,6 +176,7 @@ function TruckForm({ truck: t, close, done }: Actions & { truck?: Truck }) {
           status: v.status,
           capacityKg: v.capacityKg ? Number(v.capacityKg) : undefined,
           driverId: v.driverId === undefined ? undefined : Number(v.driverId),
+          expectedVersion: t?.version,
           expectedTripId: t ? (t.trip?.id ?? 0) : undefined,
           expectedDriverId: t && !moving ? (t.driverId ?? 0) : undefined,
         });
@@ -265,6 +271,7 @@ function Delay({ trip, required }: { trip?: Trip | null; required: boolean }) {
 }
 function Movement({ truck, close, done, open }: Actions & { truck?: Truck }) {
   const [selected, select] = useState(truck);
+  const [operationId] = useState(() => crypto.randomUUID());
   const outside = useFleetPage(truck ? null : 'outside');
 
   const action = truck?.isInYard ? 'saída' : truck?.status === 'InTransit' ? 'retorno' : 'entrada';
@@ -276,6 +283,8 @@ function Movement({ truck, close, done, open }: Actions & { truck?: Truck }) {
       onSave={async (values) => {
         if (!selected) throw new Error('Selecione o caminhão.');
         await send('movements/' + (selected.isInYard ? 'exit' : 'entry'), 'POST', {
+          operationId,
+          expectedVersion: selected.version,
           truckId: selected.id,
           expectedTripId: selected.trip?.id ?? 0,
           expectedStatus: selected.status,
@@ -385,6 +394,8 @@ export function Editor({ task, ...actions }: Actions & { task: Task }) {
           label="Planejar viagem"
           onSave={async (data) => {
             await send(path, 'POST', {
+              operationId,
+              expectedVersion: t.version,
               ...data,
               expectedReturnAt: data.expectedReturnAt ? new Date(data.expectedReturnAt).toISOString() : null,
             });
@@ -415,7 +426,7 @@ export function Editor({ task, ...actions }: Actions & { task: Task }) {
           title={'Cancelar viagem · ' + t.plate}
           label="Confirmar cancelamento"
           onSave={async (data) => {
-            await send(tripPath + '/cancel', 'POST', data);
+            await send(tripPath + '/cancel', 'POST', { ...data, expectedVersion: t.trip?.version });
             done('Viagem cancelada. Você já pode planejar outra rota.');
           }}
         >
@@ -437,6 +448,7 @@ export function Editor({ task, ...actions }: Actions & { task: Task }) {
           label="Salvar previsão"
           onSave={async (data) => {
             await send(tripPath + '/forecast', 'PUT', {
+              expectedVersion: t.trip?.version,
               ...data,
               expectedReturnAt: new Date(data.expectedReturnAt).toISOString(),
             });

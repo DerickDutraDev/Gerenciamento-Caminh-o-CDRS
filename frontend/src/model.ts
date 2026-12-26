@@ -21,6 +21,7 @@ export interface TripTime {
   completedAt?: string | null;
 }
 export interface Trip extends TripTime {
+  version: string;
   id: number;
   origin: string;
   destination: string;
@@ -38,6 +39,7 @@ export const statuses = {
 };
 export type Status = keyof typeof statuses;
 export interface Truck {
+  version: string;
   id: number;
   plate: string;
   model: string;

@@ -5,6 +5,7 @@ namespace TruckYard.Models;
 public class Truck
 {
     public int Id { get; set; }
+    public Guid Version { get; set; }
 
     [Required]
     public string Plate { get; set; } = null!;
