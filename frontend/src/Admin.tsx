@@ -4,6 +4,55 @@ import { get, send } from './api';
 import { Password, passwordHint, type Account } from './account';
 import { fields, useAccount, useAction, useQuery, type Fields } from './shared';
 
+interface ApiSnapshot {
+  startedAt: string;
+  requests: number;
+  clientErrors: number;
+  serverErrors: number;
+  slow: number;
+  averageMs: number;
+  maxMs: number;
+}
+
+function Performance() {
+  const { data, error, refresh } = useQuery('performance', (signal) =>
+    get<ApiSnapshot>('admin/performance', signal)
+  );
+  return (
+    <section id="performance" className="box">
+      <div className="buttons">
+        <h2>Desempenho da API</h2>
+        <button className="secondary" onClick={refresh}>
+          Atualizar métricas
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {data && (
+        <>
+          <small>
+            Desde {new Date(data.startedAt).toLocaleString('pt-BR')} · Os contadores reiniciam com o servidor.
+          </small>
+          <dl>
+            {[
+              ['Requisições', data.requests],
+              ['Tempo médio', data.averageMs.toLocaleString('pt-BR') + ' ms'],
+              ['Maior tempo', data.maxMs.toLocaleString('pt-BR') + ' ms'],
+              ['A partir de 500 ms', data.slow],
+              ['Respostas 4xx', data.clientErrors],
+              ['Erros 5xx', data.serverErrors],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Roles({ user }: { user?: Account }) {
   return (
     <select
@@ -123,6 +172,7 @@ export default function Admin() {
           </div>
         </section>
       </div>
+      <Performance />
       {selected && <Password user={selected} close={() => select(undefined)} />}
     </main>
   );

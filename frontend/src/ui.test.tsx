@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, renderHook, fireEvent } from '@testing-library/react';
 import { Context, useAction, useQuery } from './shared';
 import { MemoryRouter } from 'react-router';
+import { watchUpdates } from './live';
+import { useFleetPage } from './yard/useFleetPage';
 import { ThemeButton } from './Theme';
 import History from './reports/History';
 import type { Departure, Result } from './reports/types';
@@ -13,6 +15,7 @@ import { get, send, startSession } from './api';
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   localStorage.removeItem('truckyard-theme');
   delete document.documentElement.dataset.theme;
   vi.unstubAllGlobals();
@@ -191,4 +194,45 @@ it('combina o resultado com o motorista e conta cada saída uma única vez', () 
   rerender(view('delivered'));
   expect(screen.getByText('Nenhuma saída encontrada.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'CSV de saídas' }).hasAttribute('disabled')).toBe(true);
+});
+
+it('agrupa a digitação e volta à primeira página ao pesquisar', async () => {
+  vi.useFakeTimers();
+  const mock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ items: [] }));
+  vi.stubGlobal('fetch', mock);
+  const { result } = renderHook(() => useFleetPage('yard'));
+  await act(async () => result.current.setPage(3));
+  expect(mock.mock.calls.at(-1)?.[0]).toContain('page=3');
+  mock.mockClear();
+  act(() => result.current.setSearch('A'));
+  act(() => result.current.setSearch('Ana & Luís'));
+  expect(mock).not.toHaveBeenCalled();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(250);
+  });
+  expect(mock).toHaveBeenCalledTimes(1);
+  const params = new URL(String(mock.mock.calls[0][0]), 'http://localhost').searchParams;
+  expect(params.get('page')).toBe('1');
+  expect(params.get('scope')).toBe('yard');
+  expect(params.get('q')).toBe('Ana & Luís');
+});
+it('mantém a consulta periódica sem conexão e pausa durante uma edição', () => {
+  vi.useFakeTimers();
+  const refresh = vi.fn();
+  const stop = watchUpdates(refresh);
+  const dialog = document.createElement('dialog');
+  dialog.open = true;
+  document.body.append(dialog);
+  try {
+    vi.advanceTimersByTime(30000);
+    expect(refresh).not.toHaveBeenCalled();
+    dialog.open = false;
+    vi.advanceTimersByTime(30000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    dialog.remove();
+  }
+  vi.advanceTimersByTime(30000);
+  expect(refresh).toHaveBeenCalledTimes(1);
 });
