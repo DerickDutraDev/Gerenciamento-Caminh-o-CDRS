@@ -12,7 +12,7 @@ public class DocumentApiTests : ApiTest
     {
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(content), "file", "nota.txt");
-        return await client.PostAsync($"/api/nfe/upload/{truckId}?expectedTripId={expectedTripId}", form);
+        return await client.PostAsync($"/api/nfe/upload/{truckId}?expectedTripId={expectedTripId}&operationId={Guid.NewGuid()}", form);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class DocumentApiTests : ApiTest
         using var wrongTruck = await Upload(first, itu.Id, "Documento de outro caminhão");
         Assert.Equal(HttpStatusCode.Conflict, wrongTruck.StatusCode);
         var wrongCargo = await client.PostAsJsonAsync("/api/cargo",
-            new { truckId = second, expectedTripId = santos.Id, description = "Peças", weightKg = 20 });
+            new { operationId = Guid.NewGuid(), truckId = second, expectedTripId = santos.Id, description = "Peças", weightKg = 20 });
         Assert.Equal(HttpStatusCode.Conflict, wrongCargo.StatusCode);
         Assert.Equal(3, Directory.GetFiles(Path.Combine(root.FullName, "uploads")).Length);
 
@@ -93,7 +93,7 @@ public class DocumentApiTests : ApiTest
 
     private async Task Load(Trip trip, string product)
     {
-        var cargo = new { truckId = trip.TruckId, expectedTripId = trip.Id, description = product, weightKg = 10 };
+        var cargo = new { operationId = Guid.NewGuid(), truckId = trip.TruckId, expectedTripId = trip.Id, description = product, weightKg = 10 };
         (await client.PostAsJsonAsync("/api/cargo", cargo)).EnsureSuccessStatusCode();
         using var note = await Upload(trip.TruckId, trip.Id, product);
         note.EnsureSuccessStatusCode();
@@ -123,7 +123,7 @@ public class DocumentApiTests : ApiTest
         var id = await RegisterVehicle("ABC1234");
         using var saved = withNote
             ? await Upload(id, 0, "Avulsa")
-            : await client.PostAsJsonAsync("/api/cargo", new { truckId = id, description = "Avulsa", weightKg = 10 });
+            : await client.PostAsJsonAsync("/api/cargo", new { operationId = Guid.NewGuid(), expectedTripId = 0, truckId = id, description = "Avulsa", weightKg = 10 });
         saved.EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/trucks/{id}")).StatusCode);
         await PlanTrip(id, "Santos");
@@ -139,7 +139,7 @@ public class DocumentApiTests : ApiTest
     public async Task InvalidCargoDoesNotEnterTheManifest(string description, int weightKg)
     {
         var truckId = await RegisterVehicle("ABC1234");
-        var response = await client.PostAsJsonAsync("/api/cargo", new { truckId, description, weightKg });
+        var response = await client.PostAsJsonAsync("/api/cargo", new { truckId, description, weightKg, expectedTripId = 0, operationId = Guid.NewGuid() });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty((await client.GetFromJsonAsync<CargoDto[]>($"/api/cargo/truck/{truckId}"))!);
     }

@@ -65,6 +65,9 @@ public class AppDbContext : IdentityUserContext<YardUser>
             .HasForeignKey(r => r.TruckId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<MaintenanceRecord>().HasIndex(r => r.TruckId).IsUnique()
             .HasFilter("FinishedAt IS NULL");
+        builder.Entity<Cargo>().HasIndex(c => c.OperationId).IsUnique();
+        builder.Entity<Nfe>().HasIndex(n => n.OperationId).IsUnique();
+        builder.Entity<Nfe>().HasIndex(n => n.ContentHash).IsUnique();
         builder.Entity<YardSettings>().HasData(new YardSettings());
         builder.Entity<Trip>().HasOne<Truck>().WithMany().HasForeignKey(t => t.TruckId)
             .OnDelete(DeleteBehavior.Restrict);

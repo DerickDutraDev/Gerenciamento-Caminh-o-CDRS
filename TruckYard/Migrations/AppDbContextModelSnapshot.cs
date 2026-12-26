@@ -145,6 +145,12 @@ namespace TruckYard.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Lot")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("OperationId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("TripId")
                         .HasColumnType("INTEGER");
 
@@ -155,6 +161,9 @@ namespace TruckYard.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique();
 
                     b.HasIndex("TripId");
 
@@ -253,12 +262,18 @@ namespace TruckYard.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ContentHash")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("FilePath")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("OperationId")
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("TripId")
@@ -271,6 +286,12 @@ namespace TruckYard.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ContentHash")
+                        .IsUnique();
+
+                    b.HasIndex("OperationId")
+                        .IsUnique();
 
                     b.HasIndex("TripId");
 
@@ -328,6 +349,9 @@ namespace TruckYard.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("CapacityKg")
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("DriverId")
                         .HasColumnType("INTEGER");

@@ -9,6 +9,7 @@ const names = {
     IsInYard: 'No pátio', Origin: 'Origem', Destination: 'Destino', DepartedAt: 'Partida',
     CompletedAt: 'Retorno', CancelledAt: 'Cancelamento', ExpectedReturnAt: 'Previsão de retorno',
     EstimatedFromHistory: 'Estimativa pela rota', Timestamp: 'Movimentação', Notes: 'Observações',
+    CapacityKg: 'Capacidade (kg)', Lot: 'Lote',
     FileName: 'Arquivo', Description: 'Descrição', WeightKg: 'Peso (kg)', Name: 'Nome',
     DriverId: 'Cadastro do motorista', LicenseExpiresOn: 'Validade da CNH', DriverAtDeparture: 'Motorista na saída',
     OdometerKm: 'Hodômetro (km)', NextServiceKm: 'Próxima revisão (km)', StartKm: 'Km inicial', EndKm: 'Km final',

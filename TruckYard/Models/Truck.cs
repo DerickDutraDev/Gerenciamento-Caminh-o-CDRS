@@ -13,6 +13,7 @@ public class Truck
 
     public int? DriverId { get; set; }
     public Driver? Driver { get; set; }
+    public decimal? CapacityKg { get; set; }
     public int? OdometerKm { get; set; }
     public int? NextServiceKm { get; set; }
 

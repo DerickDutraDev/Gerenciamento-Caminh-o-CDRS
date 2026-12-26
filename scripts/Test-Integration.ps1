@@ -36,7 +36,7 @@ $session.Headers["X-CSRF-TOKEN"] = $state.token
 
 $plate = "DEMO-" + [guid]::NewGuid().ToString("N").Substring(0,8)
 $driver = Post drivers @{name="Ana";licenseExpiresOn=[DateTime]::UtcNow.AddYears(1).ToString("yyyy-MM-dd")}
-$id = (Post trucks @{plate=$plate;model="Volvo";driverId=$driver.id;status="Available";isInYard=$false}).id
+$id = (Post trucks @{plate=$plate;model="Volvo";capacityKg=500;driverId=$driver.id;status="Available";isInYard=$false}).id
 
 try { Post trucks @{plate=$plate.Replace("-", "").ToLowerInvariant();model="Outro";status="InYard"}; throw "Placa equivalente aceita" }
 catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
@@ -60,7 +60,9 @@ Check ($loaded.driverId -eq $driver.id -and $loaded.licenseState -eq "Valid" -an
 Check ($loaded.yardSince -and $loaded.loadingSince) "Contadores de permanencia e carga ausentes"
 try { Post "trucks/$id/trips" @{origin="CD";destination="Filial"}; throw "Viagem duplicada aceita" }
 catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
-Post cargo @{truckId=$id;description="Caixas";weightKg=120} | Out-Null
+$load = @{truckId=$id;description="Caixas";weightKg=120;expectedTripId=$trip.id;operationId=[guid]::NewGuid()}
+$firstLoad = Post cargo $load
+Check ((Post cargo $load).id -eq $firstLoad.id) "Reenvio duplicou a carga"
 Check ((Invoke-RestMethod -WebSession $session "$Base/api/cargo/truck/$id")[0].weightKg -eq 120) "Carga ausente"
 Post movements/exit @{truckId=$id} | Out-Null
 Check ($id -notin (Invoke-RestMethod -WebSession $session "$Base/api/trucks/patio").id) "Saida ausente"
@@ -70,13 +72,16 @@ Check ($history.Count -eq 2) "Historico incorreto"
 $file = [IO.Path]::GetTempFileName()
 try {
     [IO.File]::WriteAllText($file, "Documento de demonstracao")
-    $note = Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/$id" -Method Post -Form @{file=Get-Item -LiteralPath $file}
+    $upload = "$Base/api/nfe/upload/${id}?expectedTripId=$($trip.id)&operationId=$([guid]::NewGuid())"
+    $note = Invoke-RestMethod -WebSession $session $upload -Method Post -Form @{file=Get-Item -LiteralPath $file}
+    $retry = Invoke-RestMethod -WebSession $session $upload -Method Post -Form @{file=Get-Item -LiteralPath $file}
+    Check ($retry.id -eq $note.id) "Reenvio duplicou a nota"
     Check ($note.tripId -eq $trip.id -and $note.truckId -eq $id) "Nota vinculada a outra entrega"
 
     $other = Post trucks @{plate="OUTRO-01";model="Volvo";status="InYard"}
     $route = Post "trucks/$($other.id)/trips" @{origin="CD";destination="Outro destino"}
     [IO.File]::WriteAllText($file, "Documento da outra entrega")
-    $otherNote = Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/$($other.id)?expectedTripId=$($route.id)" -Method Post -Form @{file=Get-Item -LiteralPath $file}
+    $otherNote = Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/$($other.id)?expectedTripId=$($route.id)&operationId=$([guid]::NewGuid())" -Method Post -Form @{file=Get-Item -LiteralPath $file}
     Check ($otherNote.tripId -eq $route.id -and $otherNote.id -ne $note.id) "Notas de viagens diferentes foram misturadas"
     $listed = Invoke-RestMethod -WebSession $session "$Base/api/nfe/truck/$id"
     Check ($listed.Count -eq 1 -and $note.id -in $listed.id) "Lista de notas incorreta"
@@ -96,13 +101,13 @@ try {
     $next = Post "trucks/$id/trips" @{origin="CD";destination="Filial"}
     Check ($next.id -ne $closed.id) "Nova viagem ausente"
 
-    Post cargo @{truckId=$id;description="Paletes";weightKg=250} | Out-Null
+    Post cargo @{truckId=$id;description="Paletes";weightKg=250;expectedTripId=$next.id;operationId=[guid]::NewGuid()} | Out-Null
     $truck = Invoke-RestMethod -WebSession $session "$Base/api/trucks/$id"
     Check (($truck.cargos | Where-Object description -eq "Caixas").tripId -eq $trip.id) "Carga da primeira viagem incorreta"
     Check (($truck.cargos | Where-Object description -eq "Paletes").tripId -eq $next.id) "Carga da segunda viagem incorreta"
     $notes = Invoke-RestMethod -WebSession $session "$Base/api/nfe/truck/$id"
     Check ($notes[0].tripId -eq $trip.id) "Nota da primeira viagem incorreta"
-    Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/${id}?expectedTripId=$($trip.id)" -Method Post `
+    Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/${id}?expectedTripId=$($trip.id)&operationId=$([guid]::NewGuid())" -Method Post `
         -Form @{file=Get-Item -LiteralPath $file} -SkipHttpErrorCheck -StatusCodeVariable status | Out-Null
     Check ($status -eq 409) "Envio com viagem desatualizada deveria ser recusado"
 

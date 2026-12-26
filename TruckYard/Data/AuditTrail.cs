@@ -30,7 +30,7 @@ internal static class AuditTrail
                 case Truck truck:
                     var truckFields = Changes(entry, nameof(Truck.Plate), nameof(Truck.Model),
                         nameof(Truck.DriverName), nameof(Truck.DriverId), nameof(Truck.Status), nameof(Truck.IsInYard),
-                        nameof(Truck.OdometerKm), nameof(Truck.NextServiceKm));
+                        nameof(Truck.CapacityKg), nameof(Truck.OdometerKm), nameof(Truck.NextServiceKm));
                     if (truckFields.Count == 0) continue;
                     record.Action = entry.State switch
                     {
@@ -86,7 +86,7 @@ internal static class AuditTrail
                     record.TruckId = cargo.TruckId;
                     record.TripId = cargo.TripId;
                     record.Action = "Carga adicionada";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Cargo.Description), nameof(Cargo.WeightKg)));
+                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Cargo.Description), nameof(Cargo.Lot), nameof(Cargo.WeightKg)));
                     break;
 
                 case Nfe file:

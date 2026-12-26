@@ -125,7 +125,7 @@ function renderDocuments(allCargos, trips, files) {
     if (!cargos.length) $id('cargos').textContent = 'Nenhuma carga registrada.';
     for (const cargo of cargos) {
         const row = document.createElement('div');
-        row.textContent = cargo.description + ' · ' + cargo.weightKg + ' kg';
+        row.textContent = cargo.description + ' · ' + cargo.weightKg + ' kg' + (cargo.lot ? ' · Lote ' + cargo.lot : '');
         $id('cargos').append(row);
     }
     const documents = files.filter(file => file.tripId === selected);
@@ -171,12 +171,16 @@ async function selectTruck(truck, preferredTrip, silent = false) {
         if (preferredTrip !== undefined) picker.value = preferredTrip;
         picker.onchange = () => renderDocuments(cargos, trips, files);
         renderDocuments(cargos, trips, files);
-        panel.querySelector('form').onsubmit = async event => {
+        const upload = panel.querySelector('form');
+        upload.onchange = () => { upload.dataset.operation = crypto.randomUUID(); };
+        upload.onsubmit = async event => {
             event.preventDefault();
             const form = event.currentTarget;
             const button = form.querySelector('button');
+            if (button.disabled) return;
             const data = new FormData(form);
-            const url = '/api/nfe/upload/' + truck.id + '?expectedTripId=' + (picker.value || '0');
+            form.dataset.operation ||= crypto.randomUUID();
+            const url = '/api/nfe/upload/' + truck.id + '?expectedTripId=' + (picker.value || '0') + '&operationId=' + form.dataset.operation;
             button.disabled = true;
             button.textContent = 'Enviando…';
             try {

@@ -23,7 +23,7 @@ public class AuditTests : ApiTest
 
     private async Task<int> AddTruck(int? driverId = null)
     {
-        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "InYard", driverId });
+        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "InYard", driverId, capacityKg = 1000 });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
@@ -62,7 +62,7 @@ public class AuditTests : ApiTest
         var planned = await client.PostAsJsonAsync(path, route);
         var tripId = (await planned.Content.ReadFromJsonAsync<Trip>())!.Id;
         var cancel = $"{path}/{tripId}/cancel";
-        (await client.PostAsJsonAsync("/api/cargo", new { truckId = id, description = "Teste", weightKg = 12 })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/cargo", new { truckId = id, expectedTripId = tripId, operationId = Guid.NewGuid(), description = "Teste", weightKg = 12 })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(cancel, new { reason = "   " })).StatusCode);
         var body = new { reason = "Pedido suspenso" };
         (await client.PostAsJsonAsync(cancel, body)).EnsureSuccessStatusCode();

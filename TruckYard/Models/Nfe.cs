@@ -2,6 +2,8 @@ namespace TruckYard.Models;
 
 public class Nfe
 {
+    public Guid? OperationId { get; set; }
+    public string? ContentHash { get; set; }
     public int? TripId { get; set; }
     public Trip? Trip { get; set; }
     public int Id { get; set; }
@@ -10,8 +12,6 @@ public class Nfe
     public string FilePath { get; set; } = "";
     public DateTime UploadDate { get; set; } = DateTime.UtcNow;
 
-    
     public int TruckId { get; set; }
     public Truck Truck { get; set; } = null!;
 }
-
