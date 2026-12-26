@@ -52,7 +52,7 @@ npm ci
 npm run dev
 ```
 
-Abra o endereço exibido pelo Vite, normalmente [localhost:5173](http://localhost:5173). O servidor encaminha as chamadas de `/api` para `http://127.0.0.1:8080`. As duas interfaces usam a mesma base de dados. Para aplicar as alterações à versão servida na porta 8080, execute `docker compose up --build -d` na raiz.
+Abra o endereço exibido pelo Vite, normalmente [localhost:5173](http://localhost:5173). O servidor encaminha as chamadas de `/api` e a conexão SignalR de `/live` para `http://127.0.0.1:8080`. As duas interfaces usam a mesma base de dados. Para aplicar as alterações à versão servida na porta 8080, execute `docker compose up --build -d` na raiz.
 
 Para executar diretamente com o SDK .NET 10, rode `npm ci` e `npm run build` em `frontend` antes de iniciar `dotnet run --project TruckYard` na raiz. Os arquivos gerados em `TruckYard/Pages/ui` ficam fora do Git.
 
@@ -136,6 +136,14 @@ Em **Manutenção**, use **Atualizar km** para informar a leitura do hodômetro 
 - A saída exige motorista vinculado e CNH válida. O retorno continua disponível se a CNH ou a revisão vencer durante a viagem.
 - Ao concluir uma preventiva, informe a próxima revisão acima da leitura atual. Uma corretiva preserva o prazo da preventiva. Consulte **Histórico** para conferir os serviços, as datas e as leituras por veículo.
 
+## Consulta da frota e desempenho
+
+**Pátio**, **Frota** e **Em trânsito** exibem 25 veículos por página. A busca considera a placa com ou sem separadores e o nome do motorista. Os cartões mostram os totais da operação mesmo quando há filtros. **Registrar entrada** pesquisa entre todos os veículos fora do pátio, exceto aqueles em manutenção.
+
+`GET /api/trucks/page?scope=yard&status=Loading&page=1&size=25&q=ABC` aceita `scope` igual a `all`, `yard`, `transit` ou `outside`. A resposta inclui `items`, `total` filtrado, `page`, `size` e `totals` globais. A página começa em 1, o tamanho máximo é 100 e uma página além do fim retorna a última disponível. O endpoint `/api/trucks/overview` continua disponível para a visão completa usada pelo painel, motoristas e manutenção.
+
+Em **Administração → Desempenho da API**, clique em **Atualizar métricas** para consultar o volume de requisições, os tempos médio e máximo, as chamadas de pelo menos 500 ms e as respostas 4xx e 5xx. Os contadores de `/api/admin/performance` ficam em memória, são restritos a administradores e reiniciam com o processo.
+
 ## Indicadores e previsões
 
 O **Pátio** mostra o tempo desde a entrada e a duração do carregamento em andamento. Cada início de carga abre uma medição. Finalizar a operação, trocar de situação ou confirmar a saída encerra a medição. A migração recupera permanências com base nas entradas e saídas registradas. Cargas antigas sem horário de início ficam fora das médias.
@@ -144,7 +152,7 @@ Ao planejar uma viagem, informe o retorno previsto ou deixe o campo vazio. Na sa
 
 No **Painel**, selecione uma faixa do gráfico **Distribuição da frota** ou use Tab e Enter na legenda para filtrar os veículos. **Pátio livre** inclui apenas quem está no pátio sem carga ou descarga em andamento. **Total no pátio** inclui também os veículos nessas duas operações.
 
-O **Painel** destaca as viagens que passaram da previsão e ainda não retornaram. Clique no aviso para consultar a viagem. A lista é atualizada a cada 30 segundos enquanto a tela está ativa.
+O **Painel** destaca as viagens que passaram da previsão e ainda não retornaram. Clique no aviso para consultar a viagem. Após uma alteração, o servidor avisa as telas de operação conectadas pelo SignalR. O navegador agrupa avisos próximos, aguarda o fechamento de formulários e consulta a API ao voltar para a aba. Como garantia, ele também confere os dados a cada dois minutos com a conexão ativa ou a cada 30 segundos se a conexão cair.
 
 Em **Relatórios**, escolha as datas inicial e final ou os atalhos de hoje, 7 e 30 dias. As datas incluem os dois dias no fuso do navegador. Entradas e saídas contam na data do movimento. As médias incluem a duração inteira de cada permanência e carregamento encerrado no período. Atrasos comparam o retorno efetivo à última previsão registrada. O CSV traz os resultados por placa com durações em segundos.
 
@@ -180,6 +188,8 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 
 | Decisão | Motivo e consequência |
 | --- | --- |
+| Consulta da frota | [FleetQuery](TruckYard/Data/FleetQuery.cs) ordena por última atualização e desempata por ID. Três índices atendem à ordenação geral, à presença no pátio e à situação. Uma transação de leitura mantém os totais e a página na mesma versão do SQLite. A busca por trecho pode percorrer toda a tabela. |
+| Atualização entre sessões | O [hub autenticado](TruckYard/Api/YardHub.cs) emite um aviso sem dados do veículo após gravações bem-sucedidas. Cada cliente refaz a consulta com seus próprios filtros e permissões. Os avisos são locais à instância. |
 | Navegação e temas | O React Router mantém os endereços existentes e permite usar Voltar e Avançar sem recarregar a aplicação. [Variáveis CSS](frontend/src/styles/theme.css) centralizam cores, espaçamento e foco. A preferência de tema fica no navegador e acompanha as abas abertas. |
 | Gráficos interativos | O [mesmo componente](frontend/src/Breakdown.tsx) apresenta frota e entregas em SVG. A legenda usa botões com nome, valores e estado de seleção para permitir a consulta por teclado e sem depender das cores. |
 | React com TypeScript estrito | As [telas](frontend/src/main.tsx) são carregadas sob demanda. Componentes e hooks [compartilhados](frontend/src/shared.tsx) tratam formulários, estados de envio e cancelamento de consultas antigas. |
@@ -270,9 +280,19 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
 }
 ```
 
+### Teste de carga
+
+Com Docker e Python 3.13, execute na raiz do projeto.
+
+```sh
+python scripts/test_load.py --trucks 5000 --requests 40 --workers 4
+```
+
+O [teste](scripts/test_load.py) cria uma instância temporária com veículos, motoristas, viagens e intervalos simulados. Aquece cada consulta, verifica o número de registros e mede os bytes do JSON, a mediana e o percentil 95 do tempo até receber a resposta completa. A CI usa 2 mil veículos e oito consultas por cenário. Os tempos dependem da máquina e da concorrência. O teste exercita leituras autenticadas e não mede a capacidade de gravação do SQLite.
+
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao terminar, remove a instância de teste e seus volumes.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao terminar, remove a instância de teste e seus volumes.
 
 Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
 

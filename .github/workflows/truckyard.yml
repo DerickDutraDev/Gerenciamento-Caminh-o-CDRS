@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+      - name: Validar consultas concorrentes com dois mil veículos
+        run: python scripts/test_load.py --trucks 2000 --requests 8
       - name: Preparar Playwright
         run: |
           python -m pip install -r scripts/requirements-ui.txt
