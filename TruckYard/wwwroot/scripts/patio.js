@@ -86,7 +86,7 @@ function render() {
     const query = search.value.trim().toLowerCase();
     const visible = fleet.filter(views[view][2]).filter(truck =>
         (!filter.value || filter.value === truck.status) &&
-        (truck.plate + ' ' + truck.driverName).toLowerCase().includes(query));
+        (matchesPlate(truck.plate, query) || truck.driverName.toLowerCase().includes(query)));
     const list = byId('yard-list');
     list.replaceChildren(...visible.map(row));
     if (!visible.length) {
@@ -204,7 +204,7 @@ async function edit(truck) {
         <small>Cadastre ou renove a CNH em <a href="/motoristas.html">Motoristas</a>.</small>
         ${truck ? '' : '<label>Situação inicial<select name="status"></select></label>'}`,
         truck ? 'Salvar alterações' : 'Cadastrar caminhão', data => {
-            data.plate = data.plate.trim().toUpperCase();
+            if (truck) data.expectedTripId = truck.trip?.id ?? 0;
             if (data.driverId !== undefined) {
                 data.driverId = Number(data.driverId);
                 if (truck) data.expectedDriverId = truck.driverId ?? 0;
@@ -226,6 +226,12 @@ async function edit(truck) {
     if (truck) {
         picker.value = String(truck.driverId ?? 0);
         picker.disabled = truck.status === 'InTransit';
+        if (truck.trip || truck.status === 'InTransit') {
+            editor.elements.plate.disabled = true;
+            const hint = document.createElement('small');
+            hint.textContent = 'A placa fica bloqueada até a conclusão ou o cancelamento da viagem.';
+            editor.elements.plate.after(hint);
+        }
         for (const field of ['plate', 'model']) editor.elements[field].value = truck[field];
     } else {
         for (const [value, label] of Object.entries(statusLabels)) {
@@ -373,7 +379,7 @@ function details(truck) {
     }
     function status(label, next) {
         actions.append(button(label, () => submit(() => sendJson('/api/trucks/' + truck.id, 'PUT',
-            { status: next, expectedStatus: truck.status }), 'Situação atualizada')));
+            { status: next, expectedStatus: truck.status, expectedTripId: truck.trip?.id ?? 0 }), 'Situação atualizada')));
     }
     actions.append(button('Manutenção', () => service(truck)));
     if (truck.status !== 'Maintenance') {

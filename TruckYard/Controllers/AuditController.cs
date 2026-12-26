@@ -22,9 +22,11 @@ public class AuditController(AppDbContext db) : ControllerBase
         var query = db.AuditEvents.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(plate))
         {
-            var term = ContainsPattern(plate);
+            var key = plate.Replace("-", "").Replace(" ", "");
+            var term = ContainsPattern(key.Length == 0 ? plate : key);
             var matches = db.AuditEvents.Where(e => e.TruckId != null &&
-                (EF.Functions.Like(e.Plate, term, "!") || EF.Functions.Like(e.PreviousPlate, term, "!")))
+                (EF.Functions.Like(e.Plate!.Replace("-", "").Replace(" ", ""), term, "!") ||
+                 EF.Functions.Like(e.PreviousPlate!.Replace("-", "").Replace(" ", ""), term, "!")))
                 .Select(e => e.TruckId);
             query = query.Where(e => e.TruckId != null && matches.Contains(e.TruckId));
         }

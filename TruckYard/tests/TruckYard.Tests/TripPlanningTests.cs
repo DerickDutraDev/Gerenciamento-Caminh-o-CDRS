@@ -5,6 +5,16 @@ namespace TruckYard.Tests;
 public class TripPlanningTests
 {
     [Theory]
+    [InlineData(null, 7, true)]
+    [InlineData(0, null, true)]
+    [InlineData(0, 7, false)]
+    [InlineData(7, null, false)]
+    [InlineData(7, 8, false)]
+    [InlineData(7, 7, true)]
+    public void ExpectedTripDistinguishesNoTripFromAnOmittedCheck(int? expected, int? open, bool matches) =>
+        Assert.Equal(matches, Trip.MatchesExpected(expected, open));
+
+    [Theory]
     [InlineData(false, TruckStatus.Available, false, false)]
     [InlineData(true, TruckStatus.Maintenance, false, false)]
     [InlineData(true, TruckStatus.InYard, true, false)]

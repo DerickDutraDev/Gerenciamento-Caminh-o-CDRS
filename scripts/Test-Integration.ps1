@@ -38,6 +38,9 @@ $plate = "DEMO-" + [guid]::NewGuid().ToString("N").Substring(0,8)
 $driver = Post drivers @{name="Ana";licenseExpiresOn=[DateTime]::UtcNow.AddYears(1).ToString("yyyy-MM-dd")}
 $id = (Post trucks @{plate=$plate;model="Volvo";driverId=$driver.id;status="Available";isInYard=$false}).id
 
+try { Post trucks @{plate=$plate.Replace("-", "").ToLowerInvariant();model="Outro";status="InYard"}; throw "Placa equivalente aceita" }
+catch { if ([int]$_.Exception.Response.StatusCode -ne 409) { throw } }
+
 Post movements/entry @{truckId=$id} | Out-Null
 Check ($id -in (Invoke-RestMethod -WebSession $session "$Base/api/trucks/patio").id) "Entrada ausente"
 try { Post movements/entry @{truckId=$id}; throw "Entrada duplicada aceita" }
@@ -68,8 +71,15 @@ $file = [IO.Path]::GetTempFileName()
 try {
     [IO.File]::WriteAllText($file, "Documento de demonstracao")
     $note = Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/$id" -Method Post -Form @{file=Get-Item -LiteralPath $file}
+    Check ($note.tripId -eq $trip.id -and $note.truckId -eq $id) "Nota vinculada a outra entrega"
+
+    $other = Post trucks @{plate="OUTRO-01";model="Volvo";status="InYard"}
+    $route = Post "trucks/$($other.id)/trips" @{origin="CD";destination="Outro destino"}
+    [IO.File]::WriteAllText($file, "Documento da outra entrega")
+    $otherNote = Invoke-RestMethod -WebSession $session "$Base/api/nfe/upload/$($other.id)?expectedTripId=$($route.id)" -Method Post -Form @{file=Get-Item -LiteralPath $file}
+    Check ($otherNote.tripId -eq $route.id -and $otherNote.id -ne $note.id) "Notas de viagens diferentes foram misturadas"
     $listed = Invoke-RestMethod -WebSession $session "$Base/api/nfe/truck/$id"
-    Check ($note.id -in $listed.id) "Nota ausente"
+    Check ($listed.Count -eq 1 -and $note.id -in $listed.id) "Lista de notas incorreta"
     Invoke-RestMethod -WebSession $session "$Base/api/nfe/download/$($note.id)" -OutFile $file
     Check ([IO.File]::ReadAllText($file) -eq "Documento de demonstracao") "Download incorreto"
 

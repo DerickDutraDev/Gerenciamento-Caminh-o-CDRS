@@ -14,11 +14,13 @@ public sealed class TruckService(AppDbContext db)
             return InvalidStatus();
 
         if (status == TruckStatus.Maintenance) return Conflict("Cadastre o caminhão e abra uma manutenção.");
-        if (await db.Trucks.AnyAsync(t => t.Plate == dto.Plate)) return Conflict("Placa já cadastrada.");
+        var plate = LicensePlate.Parse(dto.Plate);
+        if (plate == null) return InvalidPlate();
+        if (await PlateInUse(plate)) return Conflict("Placa já cadastrada.");
 
         var truck = new Truck
         {
-            Plate = dto.Plate,
+            Plate = plate.Display,
             Model = dto.Model,
             Status = status,
             IsInYard = Truck.PresenceFor(status, dto.IsInYard),
@@ -46,15 +48,28 @@ public sealed class TruckService(AppDbContext db)
         if (dto.Status == null && dto.IsInYard.HasValue && dto.IsInYard != truck.IsInYard)
             status = dto.IsInYard.Value ? TruckStatus.InYard : TruckStatus.InTransit;
 
-        if (dto.Plate != null && await db.Trucks.AnyAsync(t => t.Id != id && t.Plate == dto.Plate))
-            return Conflict("Placa já cadastrada.");
+        var trip = await db.OpenTripsFor(id).SingleOrDefaultAsync();
+        if (!Trip.MatchesExpected(dto.ExpectedTripId, trip?.Id)) return TripChanged();
+
+        var nextPlate = truck.Plate;
+        if (dto.Plate != null && dto.Plate != truck.Plate)
+        {
+            var plate = LicensePlate.Parse(dto.Plate);
+            if (plate == null) return InvalidPlate();
+            if (plate.Key != LicensePlate.Parse(truck.Plate)?.Key)
+            {
+                if (trip != null || truck.Status == TruckStatus.InTransit)
+                    return Conflict("Conclua ou cancele a viagem antes de trocar a placa.");
+                if (await PlateInUse(plate)) return Conflict("Placa já cadastrada.");
+            }
+            nextPlate = plate.Display;
+        }
 
         var inside = Truck.PresenceFor(status, dto.IsInYard ?? truck.IsInYard);
         if (truck.StatusConflict(status, inside) is string conflict) return Conflict(conflict);
         if (await AssignDriver(truck, dto.DriverId, dto.DriverName) is string assignmentError)
             return Conflict(assignmentError);
         if (truck.IsInYard && !inside) status = TruckStatus.InTransit;
-        var trip = await db.OpenTripsFor(id).SingleOrDefaultAsync();
         var now = DateTime.UtcNow;
         var departing = status == TruckStatus.InTransit && truck.Status != TruckStatus.InTransit;
         var entering = inside && !truck.IsInYard;
@@ -66,7 +81,7 @@ public sealed class TruckService(AppDbContext db)
 
         var movement = truck.ChangeStatus(status, dto.IsInYard, now, trip);
         if (movement != null) await RecordMovementAsync(movement, trip);
-        truck.Plate = dto.Plate ?? truck.Plate;
+        truck.Plate = nextPlate;
         truck.Model = dto.Model ?? truck.Model;
         return truck;
     });
@@ -80,8 +95,7 @@ public sealed class TruckService(AppDbContext db)
             return Conflict(stale);
 
         var trip = await db.OpenTripsFor(dto.TruckId).SingleOrDefaultAsync();
-        if (dto.ExpectedTripId.HasValue && dto.ExpectedTripId != (trip?.Id ?? 0))
-            return Conflict("A viagem mudou. Confira o destino antes de confirmar.");
+        if (!Trip.MatchesExpected(dto.ExpectedTripId, trip?.Id)) return TripChanged();
 
         var now = DateTime.UtcNow;
         if (CheckMovement(truck, trip, type, now, dto.DelayReason) is Failure failure) return failure;
@@ -107,11 +121,23 @@ public sealed class TruckService(AppDbContext db)
         if (await db.Trips.AnyAsync(trip => trip.TruckId == id))
             return Conflict("O caminhão possui histórico de viagens.");
 
+        if (await db.Cargos.AnyAsync(c => c.TruckId == id) || await db.Nfes.AnyAsync(n => n.TruckId == id))
+            return Conflict("O caminhão possui cargas ou notas fiscais vinculadas.");
+
         if (truck.Status == TruckStatus.InTransit || await db.Maintenance.AnyAsync(m => m.TruckId == id))
             return Conflict("Não é possível remover um caminhão em trânsito ou com histórico de manutenção.");
         db.Trucks.Remove(truck);
         return truck;
     });
+
+    private Task<bool> PlateInUse(LicensePlate plate) =>
+        db.Trucks.AnyAsync(t => EF.Property<string>(t, "PlateKey") == plate.Key);
+
+    private static Failure InvalidPlate() =>
+        Invalid("Informe uma placa com até 20 caracteres, usando letras, números ou hífen.");
+
+    private static Failure TripChanged() =>
+        Conflict("A viagem mudou. Confira o destino antes de confirmar.");
 
     private async Task<string?> AssignDriver(Truck truck, int? id, string? legacyName)
     {

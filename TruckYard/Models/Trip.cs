@@ -13,6 +13,9 @@ public class Trip
     public DateTime? CancelledAt { get; private set; }
     internal string? Reason { get; private set; }
 
+    public static bool MatchesExpected(int? expectedId, int? openId) =>
+        !expectedId.HasValue || expectedId == (openId ?? 0);
+
     public string? ExplainDelay(DateTime now, string? reason)
     {
         if (DepartedAt == null || ExpectedReturnAt == null || ExpectedReturnAt >= now) return null;

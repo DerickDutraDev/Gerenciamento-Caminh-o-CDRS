@@ -356,6 +356,11 @@ namespace TruckYard.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PlateKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("TEXT")
+                        .HasComputedColumnSql("upper(replace(replace(Plate, '-', ''), ' ', ''))", false);
+
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
@@ -364,7 +369,7 @@ namespace TruckYard.Migrations
                     b.HasIndex("DriverId")
                         .IsUnique();
 
-                    b.HasIndex("Plate")
+                    b.HasIndex("PlateKey")
                         .IsUnique();
 
                     b.ToTable("Trucks");

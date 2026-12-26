@@ -72,7 +72,7 @@ function render() {
         if (scope.value && !page.matches(row, scope.value)) continue;
         const { name, detail, first, second, badge, color, actions } = page.describe(row, ui);
         const text = [name, detail, first, second].join(' ').toLocaleLowerCase('pt-BR');
-        if (!text.includes(query)) continue;
+        if (!text.includes(query) && !matchesPlate(row.plate, query)) continue;
         const line = document.createElement('div');
         line.className = 'line';
         line.innerHTML = '<div class="subject"><span></span><small></small></div><span></span><span></span><div class="badge"></div><div class="buttons"></div>';
