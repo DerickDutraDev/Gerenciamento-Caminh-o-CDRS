@@ -1,11 +1,32 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TruckYard.Models;
+using TruckYard.Dtos;
 
 namespace TruckYard.Data;
 
 public sealed class FleetQuery(AppDbContext db)
 {
+    private IQueryable<Truck> TrucksWithHistory() => db.Trucks
+        .AsNoTracking()
+        .AsSplitQuery()
+        .Include(t => t.Cargos)
+        .Include(t => t.Movements);
+
+    public async Task<IEnumerable<TruckDto>> List(bool yardOnly, CancellationToken token)
+    {
+        var query = TrucksWithHistory();
+        if (yardOnly) query = query.Where(t => t.IsInYard);
+        var trucks = await query.ToListAsync(token);
+        return trucks.Select(TruckDto.From);
+    }
+
+    public async Task<TruckDto?> Find(int id, CancellationToken token)
+    {
+        var truck = await TrucksWithHistory().FirstOrDefaultAsync(t => t.Id == id, token);
+        return truck == null ? null : TruckDto.From(truck);
+    }
+
     public Task<object> Overview(CancellationToken token) => Project(db.Trucks.AsNoTracking()
         .OrderByDescending(t => t.LastUpdate).ThenBy(t => t.Plate), token);
 

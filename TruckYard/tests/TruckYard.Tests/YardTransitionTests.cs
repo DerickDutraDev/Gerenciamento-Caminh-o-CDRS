@@ -4,7 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using TruckYard.Controllers;
+using Microsoft.Extensions.DependencyInjection;
 using TruckYard.Data;
 using TruckYard.Dtos;
 using TruckYard.Models;
@@ -13,6 +13,70 @@ namespace TruckYard.Tests;
 
 public class YardTransitionTests : ApiTest
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BothRoutesPreserveDispatchAndReleaseLoadsOnReturn(bool editStatus)
+    {
+        var truckId = await RegisterVehicle("ABC1234", await AddDriver(), 25m);
+        var trip = await PlanTrip(truckId, "Santos");
+        var load = new { truckId, expectedTripId = trip.Id, operationId = Guid.NewGuid(),
+            description = "Caixas", weightKg = 25m };
+        (await client.PostAsJsonAsync("/api/cargo", load)).EnsureSuccessStatusCode();
+
+        async Task Move(string path, string status)
+        {
+            var request = new { truckId, expectedTripId = trip.Id, status };
+            using var response = editStatus
+                ? await client.PutAsJsonAsync($"/api/trucks/{truckId}", request)
+                : await client.PostAsJsonAsync("/api/movements/" + path, request);
+            response.EnsureSuccessStatusCode();
+        }
+
+        await Move("exit", "InTransit");
+        await Move("entry", "InYard");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var history = await db.Movements.OrderBy(m => m.Id).ToListAsync();
+        var saved = await db.Trips.SingleAsync();
+        Assert.Equal(2, history.Count);
+        Assert.Equal(MovementType.Exit, history[0].Type);
+        Assert.Equal(25m, history[0].LoadedKg);
+        Assert.Equal(25m, history[0].CapacityKg);
+        Assert.Equal(saved.DepartedAt, history[0].Timestamp);
+        Assert.Equal(MovementType.Entry, history[1].Type);
+        Assert.Equal(saved.CompletedAt, history[1].Timestamp);
+        Assert.Equal(saved.CompletedAt, (await db.Cargos.SingleAsync()).ReleasedAt);
+        Assert.True((await db.Trucks.SingleAsync()).IsInYard);
+        Assert.Single(await db.Intervals.Where(i => i.EndedAt == null).ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejectedDepartureKeepsTheOriginalStateAndAudit(bool editStatus)
+    {
+        var truckId = await RegisterVehicle("ABC1234", await AddDriver(Driver.Today.AddDays(-1)));
+        var trip = await PlanTrip(truckId, "Santos");
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var before = await db.AuditEvents.CountAsync();
+        var request = new { truckId, status = "InTransit", expectedTripId = trip.Id, model = "Outro" };
+        using var response = editStatus
+            ? await client.PutAsJsonAsync($"/api/trucks/{truckId}", request)
+            : await client.PostAsJsonAsync("/api/movements/exit", request);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("CNH vencida", problem.GetProperty("detail").GetString());
+        Assert.Equal(before, await db.AuditEvents.CountAsync());
+        Assert.False(await db.Movements.AnyAsync());
+        Assert.Null((await db.Trips.SingleAsync()).DepartedAt);
+        var truck = await db.Trucks.SingleAsync();
+        Assert.True(truck.IsInYard);
+        Assert.Equal("Volvo FH", truck.Model);
+    }
+
     [Fact]
     public async Task ChangingLoadingToTransitRegistersOneDepartureEvenWithAnOutdatedPresenceFlag()
     {

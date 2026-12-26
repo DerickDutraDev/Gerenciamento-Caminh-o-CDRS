@@ -77,7 +77,7 @@ public class OperationsTests
         db.Movements.AddRange(new Movement { TruckId = truck.Id, Type = MovementType.Exit, Timestamp = Start },
             new Movement { TruckId = truck.Id, Type = MovementType.Exit, Timestamp = Start.AddHours(5) });
         await db.SaveChangesAsync();
-        var exit = await new TruckService(db).Register(new RegisterMovementDto { TruckId = truck.Id }, MovementType.Exit);
+        var exit = await new MovementService(db).Register(new RegisterMovementDto { TruckId = truck.Id }, MovementType.Exit);
         Assert.Null(exit.Failure);
         db.ChangeTracker.Clear();
         var trip = await db.OpenTripsFor(truck.Id).SingleAsync();

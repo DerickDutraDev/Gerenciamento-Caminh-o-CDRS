@@ -1,7 +1,7 @@
 
 namespace TruckYard.Dtos;
 
-public class RegisterMovementDto
+public class RegisterMovementDto : ITruckExpectation
 {
     public Guid? OperationId { get; set; }
     public Guid? ExpectedVersion { get; set; }

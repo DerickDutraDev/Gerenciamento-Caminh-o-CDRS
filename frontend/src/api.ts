@@ -11,28 +11,46 @@ export const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Não foi possível concluir a operação.';
 let session: Session;
 export async function startSession() {
-  const response = await fetch('/api/session', { cache: 'no-store' });
-  if (!response.ok) throw new Error('Não foi possível consultar a sessão. Atualize a página.');
+  const response = await request('session', { cache: 'no-store' });
   session = await response.json();
   return session;
 }
+
+async function readProblem(response: Response) {
+  const problem = await response.json().catch(() => null);
+  const code = typeof problem?.code === 'string' ? problem.code : undefined;
+  const seconds = Number(response.headers.get('Retry-After'));
+  if (response.status === 429 && Number.isSafeInteger(seconds) && seconds > 0) {
+    return new ApiError(`Limite de solicitações atingido. Tente novamente em ${seconds} s.`, code);
+  }
+  const detail = typeof problem?.detail === 'string' ? problem.detail.trim() : '';
+  return new ApiError(detail || 'Não foi possível concluir a operação. Tente novamente.', code);
+}
+
 async function request(path: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers);
-  if (options.method && options.method !== 'GET') headers.set('X-CSRF-TOKEN', session.token);
-  const response = await fetch('/api/' + path, { ...options, headers });
-  if (response.status === 401 && session.username) {
-    location.replace('/login.html');
-    throw new Error('Sua sessão expirou.');
-  }
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
+  const writing = options.method && options.method !== 'GET';
+  if (writing) headers.set('X-CSRF-TOKEN', session.token);
+
+  let response: Response;
+  try {
+    response = await fetch('/api/' + path, { ...options, headers });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
     throw new ApiError(
-      problem?.detail || 'Não foi possível concluir a operação. Tente novamente.',
-      problem?.code
+      writing
+        ? 'Não foi possível confirmar o envio. Confira o registro antes de tentar novamente.'
+        : 'Não foi possível consultar o sistema. Verifique sua conexão e tente novamente.'
     );
   }
+  if (response.status === 401 && session?.username) {
+    location.replace('/login.html');
+    throw new ApiError('Sua sessão expirou.');
+  }
+  if (!response.ok) throw await readProblem(response);
   return response;
 }
+
 export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await request(path, { signal })).json();
 }

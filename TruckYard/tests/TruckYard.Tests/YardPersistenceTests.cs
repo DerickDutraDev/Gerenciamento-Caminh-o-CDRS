@@ -29,7 +29,7 @@ public class YardPersistenceTests : IDisposable
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
         var trips = new TripsController(db, new TripService(db));
-        var movements = new MovementsController(db, new TruckService(db));
+        var movements = new MovementsController(db, new MovementService(db));
         var cargo = new CargoController(db, new CargoService(db));
         var route = new Plan(" Campinas ", " Santos ");
         var created = Assert.IsType<OkObjectResult>(await trips.Create(truck.Id, route));
@@ -73,7 +73,7 @@ public class YardPersistenceTests : IDisposable
         db.Trips.Add(trip);
         await db.SaveChangesAsync();
 
-        var movements = new MovementsController(db, new TruckService(db));
+        var movements = new MovementsController(db, new MovementService(db));
         var entry = new RegisterMovementDto { TruckId = truck.Id, ExpectedTripId = 0 };
         Assert.IsType<ConflictObjectResult>(await movements.RegisterEntry(entry));
         entry.ExpectedTripId = trip.Id;
@@ -106,7 +106,7 @@ public class YardPersistenceTests : IDisposable
         var truck = new Truck { Plate = "ABC1234", Status = TruckStatus.InYard, IsInYard = true };
         db.Add(truck);
         await db.SaveChangesAsync();
-        var service = new TruckService(db);
+        var service = new TruckService(db, new MovementService(db));
         var result = await service.Update(truck.Id, new TruckUpdateDto { DriverName = "Ana", Status = "InTransit" });
 
         Assert.Equal(FailureKind.Conflict, result.Failure?.Kind);
@@ -133,7 +133,7 @@ public class YardPersistenceTests : IDisposable
             CREATE TRIGGER reject_movement BEFORE INSERT ON Movements
             BEGIN SELECT RAISE(ABORT, 'movement rejected'); END;
             """);
-        var controller = new MovementsController(db, new TruckService(db));
+        var controller = new MovementsController(db, new MovementService(db));
         await Assert.ThrowsAsync<DbUpdateException>(() =>
             controller.RegisterExit(new RegisterMovementDto { TruckId = truck.Id }));
         db.ChangeTracker.Clear();

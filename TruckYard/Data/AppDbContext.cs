@@ -38,6 +38,9 @@ public class AppDbContext : IdentityUserContext<YardUser>
         Cargos.Where(c => c.TruckId == truckId && c.ReleasedAt == null &&
             (c.TripId == null || c.TripId == tripId));
 
+    public Task<List<decimal>> LoadWeights(int truckId, int? tripId) =>
+        CurrentLoads(truckId, tripId).Select(c => c.WeightKg).ToListAsync();
+
     public Task<int?> OpenTripIdAsync(int truckId) =>
         OpenTripsFor(truckId).Select(trip => (int?)trip.Id).SingleOrDefaultAsync();
 

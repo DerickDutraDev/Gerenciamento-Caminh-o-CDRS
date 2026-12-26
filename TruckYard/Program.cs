@@ -63,6 +63,8 @@ builder.Services.AddDataProtection()
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddYardSecurity();
 builder.Services.AddRequestLimits();
+builder.Services.AddScoped<FleetQuery>();
+builder.Services.AddScoped<MovementService>();
 builder.Services.AddScoped<TruckService>();
 builder.Services.AddScoped<TripService>();
 builder.Services.AddScoped<MaintenanceService>();
