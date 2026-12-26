@@ -1,3 +1,4 @@
+import { Link, useNavigate } from 'react-router';
 import { useEffect, useState } from 'react';
 import { get, send } from '../api';
 import { asDate, forecastLabel, overdue } from '../format';
@@ -15,6 +16,7 @@ interface Actions {
   open: Open;
 }
 export function Departure({ truck: t, open, label }: { truck: Truck; open: Open; label: string }) {
+  const navigate = useNavigate();
   if (!t.driverId)
     return (
       <button className="secondary" onClick={() => open({ kind: 'edit', truck: t })}>
@@ -23,7 +25,7 @@ export function Departure({ truck: t, open, label }: { truck: Truck; open: Open;
     );
   if (['Expired', 'Missing'].includes(t.licenseState))
     return (
-      <button className="secondary" onClick={() => location.assign('/motoristas.html?id=' + t.driverId)}>
+      <button className="secondary" onClick={() => navigate('/motoristas.html?id=' + t.driverId)}>
         Atualizar CNH
       </button>
     );
@@ -34,6 +36,7 @@ export function Departure({ truck: t, open, label }: { truck: Truck; open: Open;
   );
 }
 function Details({ truck: t, open, close, done }: Actions & { truck: Truck }) {
+  const navigate = useNavigate();
   const admin = useAccount().session.role === 'Administrador';
   const { busy, run, error } = useAction();
   const path = 'trucks/' + t.id;
@@ -74,7 +77,7 @@ function Details({ truck: t, open, close, done }: Actions & { truck: Truck }) {
               )}
             </>
           )}
-          <button className="secondary" onClick={() => location.assign('/manutencao.html?id=' + t.id)}>
+          <button className="secondary" onClick={() => navigate('/manutencao.html?id=' + t.id)}>
             Manutenção
           </button>
           {t.status !== 'Maintenance' &&
@@ -115,10 +118,10 @@ function Details({ truck: t, open, close, done }: Actions & { truck: Truck }) {
           <button className="plain" onClick={choose('edit')}>
             Editar cadastro
           </button>
-          <a href={'/dashboard.html?truck=' + t.id}>Cargas e documentos</a>
+          <Link to={'/dashboard.html?truck=' + t.id}>Cargas e documentos</Link>
           {admin && (
             <>
-              <a href={'/auditoria.html?truckId=' + t.id}>Auditoria</a>
+              <Link to={'/auditoria.html?truckId=' + t.id}>Auditoria</Link>
               <button
                 className="plain danger"
                 onClick={() => {
@@ -219,7 +222,7 @@ function TruckForm({ truck: t, close, done }: Actions & { truck?: Truck }) {
         </select>
       </label>
       <small>
-        Cadastre ou renove a CNH em <a href="/motoristas.html">Motoristas</a>.
+        Cadastre ou renove a CNH em <Link to="/motoristas.html">Motoristas</Link>.
       </small>
       {!t && (
         <label>

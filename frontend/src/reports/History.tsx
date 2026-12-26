@@ -1,7 +1,8 @@
+import { Link } from 'react-router';
 import { useState } from 'react';
 import { asDate, localTime, number, overdue, percent } from '../format';
 import { exportHistory } from './csv';
-import { results, type Departure, type Range } from './types';
+import { results, type Departure, type Range, type Result } from './types';
 const pageSize = 10;
 function options(rows: Departure[], byDriver: boolean) {
   const names = new Map<number | string, string>();
@@ -40,9 +41,9 @@ function HistoryRow({ item: d }: { item: Departure }) {
       <td data-label="Saída">{localTime(d.departedAt)}</td>
       <td data-label="Rota">
         {tripId ? (
-          <a href={'/dashboard.html?truck=' + d.truckId + '&trip=' + tripId}>
+          <Link to={'/dashboard.html?truck=' + d.truckId + '&trip=' + tripId}>
             {d.origin} → {d.destination} #{tripId}
-          </a>
+          </Link>
         ) : (
           'Sem viagem vinculada'
         )}
@@ -77,25 +78,48 @@ function HistoryRow({ item: d }: { item: Departure }) {
     </tr>
   );
 }
-export default function History({ departures, range }: { departures: Departure[]; range: Range }) {
+export default function History({
+  departures,
+  range,
+  result,
+  clearResult,
+}: {
+  departures: Departure[];
+  range: Range;
+  result?: Result;
+  clearResult: () => void;
+}) {
   const [vehicle, setVehicle] = useState(''),
-    [driver, setDriver] = useState(''),
-    [page, setPage] = useState(0);
+    [driver, setDriver] = useState('');
   const rows = departures.filter(
     (d) =>
-      (!vehicle || String(d.truckId) === vehicle) && (!driver || String(d.driverId ?? 'unknown') === driver)
+      (!result || d.deliveries[result] > 0) &&
+      (!vehicle || String(d.truckId) === vehicle) &&
+      (!driver || String(d.driverId ?? 'unknown') === driver)
   );
-  const pages = Math.ceil(rows.length / pageSize);
   return (
     <section className="box" id="dispatchHistory">
       <div className="heading">
         <div>
           <h2>Histórico de saídas</h2>
           <small role="status" id="historyCount">
-            Saídas no histórico · {rows.length} de {departures.length}
+            {rows.length} de {departures.length} saídas
+            {result && ' · ' + results.find(([k]) => k === result)?.[1]}
           </small>
         </div>
         <div className="buttons">
+          {(vehicle || driver || result) && (
+            <button
+              className="plain reset-filter"
+              onClick={() => {
+                setVehicle('');
+                setDriver('');
+                clearResult();
+              }}
+            >
+              Limpar filtros
+            </button>
+          )}
           <select
             id="vehicle"
             aria-label="Filtrar histórico por veículo"
@@ -103,7 +127,6 @@ export default function History({ departures, range }: { departures: Departure[]
             disabled={!departures.length}
             onChange={(e) => {
               setVehicle(e.target.value);
-              setPage(0);
             }}
           >
             <option value="">Todos os veículos</option>
@@ -116,7 +139,6 @@ export default function History({ departures, range }: { departures: Departure[]
             disabled={!departures.length}
             onChange={(e) => {
               setDriver(e.target.value);
-              setPage(0);
             }}
           >
             <option value="">Todos os motoristas</option>
@@ -133,6 +155,16 @@ export default function History({ departures, range }: { departures: Departure[]
           </button>
         </div>
       </div>
+      <HistoryTable key={JSON.stringify([vehicle, driver, result])} rows={rows} />
+    </section>
+  );
+}
+
+function HistoryTable({ rows }: { rows: Departure[] }) {
+  const [page, setPage] = useState(0);
+  const pages = Math.ceil(rows.length / pageSize);
+  return (
+    <>
       <div className="scroll">
         <table aria-label="Histórico de saídas">
           <thead>
@@ -171,6 +203,6 @@ export default function History({ departures, range }: { departures: Departure[]
           </button>
         </div>
       )}
-    </section>
+    </>
   );
 }

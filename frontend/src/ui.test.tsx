@@ -2,12 +2,19 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, renderHook, fireEvent } from '@testing-library/react';
 import { Context, useAction, useQuery } from './shared';
+import { MemoryRouter } from 'react-router';
+import { ThemeButton } from './Theme';
+import History from './reports/History';
+import type { Departure, Result } from './reports/types';
+import Breakdown from './Breakdown';
 import { Navigation } from './account';
 import type { Role } from './model';
 import { get, send, startSession } from './api';
 
 afterEach(() => {
   cleanup();
+  localStorage.removeItem('truckyard-theme');
+  delete document.documentElement.dataset.theme;
   vi.unstubAllGlobals();
 });
 
@@ -21,7 +28,9 @@ function menu(role: Role) {
         toast: vi.fn(),
       }}
     >
-      <Navigation />
+      <MemoryRouter>
+        <Navigation />
+      </MemoryRouter>
     </Context.Provider>
   );
 }
@@ -91,4 +100,95 @@ it('envia o token nas gravações sem forçar Content-Type em anexos', async () 
   const headers = new Headers(mock.mock.calls[2][1]?.headers);
   expect(headers.get('X-CSRF-TOKEN')).toBe('csrf');
   expect(headers.has('Content-Type')).toBe(false);
+});
+
+it('mantém o tema ao reabrir a tela e acompanha a escolha de outra aba', () => {
+  const first = render(<ThemeButton />);
+  const toggle = () => screen.getByRole('button', { name: 'Tema escuro' });
+  fireEvent.click(toggle());
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  first.unmount();
+  render(<ThemeButton />);
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  localStorage.setItem('truckyard-theme', 'light');
+  fireEvent(window, new StorageEvent('storage', { key: 'truckyard-theme' }));
+  expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  expect(document.documentElement.dataset.theme).toBe('light');
+});
+
+it('permite selecionar e remover um filtro e desativa categorias sem registros', () => {
+  const change = vi.fn();
+  const props = {
+    id: 'distribution',
+    unit: 'Veículos',
+    onChange: change,
+    items: [
+      { key: 'Loading', label: 'Carregando', count: 2, share: 100, color: 'orange' },
+      { key: 'InTransit', label: 'Em trânsito', count: 0, share: 0, color: 'green' },
+    ],
+  };
+  const { rerender } = render(<Breakdown {...props} />);
+  const inactive = screen.getByRole('button', { name: /Em trânsito/ });
+  expect(inactive.hasAttribute('disabled')).toBe(true);
+  fireEvent.click(inactive);
+  expect(change).not.toHaveBeenCalled();
+  const loading = screen.getByRole('button', { name: /Carregando/ });
+  fireEvent.click(loading);
+  expect(change).toHaveBeenCalledWith('Loading');
+  rerender(<Breakdown {...props} selected="Loading" />);
+  expect(loading.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(loading);
+  expect(change).toHaveBeenLastCalledWith(undefined);
+});
+
+it('combina o resultado com o motorista e conta cada saída uma única vez', () => {
+  function departure(id: number, partial: number): Departure {
+    return {
+      truckId: id,
+      plate: 'ABC100' + id,
+      driverId: id,
+      driverName: 'Motorista ' + id,
+      tripId: id,
+      origin: 'Campinas',
+      destination: 'Santos',
+      departedAt: '2026-12-18T12:00:00Z',
+      expectedReturnAt: null,
+      completedAt: null,
+      loadedKg: null,
+      capacityKg: null,
+      occupancyPercent: null,
+      deliveries: {
+        total: 2,
+        delivered: 2 - partial,
+        partial,
+        refused: 0,
+        returned: 0,
+        pending: 0,
+        deliveredPercent: (2 - partial) * 50,
+        partialPercent: partial * 50,
+        refusedPercent: 0,
+        returnedPercent: 0,
+        pendingPercent: 0,
+      },
+    };
+  }
+  const departures = [departure(1, 2), departure(2, 0), departure(3, 1)];
+  const view = (result?: Result) => (
+    <MemoryRouter>
+      <History
+        departures={departures}
+        range={{ first: '2026-12-18', last: '2026-12-18' }}
+        result={result}
+        clearResult={vi.fn()}
+      />
+    </MemoryRouter>
+  );
+  const { rerender } = render(view('partial'));
+  expect(screen.getByRole('status').textContent).toContain('2 de 3');
+  expect(screen.queryByText('ABC1002')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Filtrar histórico por motorista'), { target: { value: '1' } });
+  expect(screen.getByRole('status').textContent).toContain('1 de 3');
+  rerender(view('delivered'));
+  expect(screen.getByText('Nenhuma saída encontrada.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'CSV de saídas' }).hasAttribute('disabled')).toBe(true);
 });

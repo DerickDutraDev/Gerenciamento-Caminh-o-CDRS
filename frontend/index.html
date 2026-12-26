@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TruckYard</title>
+    <script>
+      try {
+        const preferred = localStorage.getItem('truckyard-theme');
+        document.documentElement.dataset.theme = preferred || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

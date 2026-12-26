@@ -17,7 +17,7 @@ export const results = [
   ['returned', 'Devoluções'],
   ['pending', 'Pendentes'],
 ] as const;
-type Result = (typeof results)[number][0];
+export type Result = (typeof results)[number][0];
 type Counts = Record<Result | 'total', number> & Record<`${Result}Percent`, number | null>;
 export interface Departure {
   truckId: number;

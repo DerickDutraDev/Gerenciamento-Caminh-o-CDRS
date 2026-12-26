@@ -1,98 +1,95 @@
-.summary, .lookup { display: grid; gap: var(--gap); grid-template-columns: 1fr 1fr; }
-.summary { margin-bottom: var(--gap); }
-.workspace .box { min-width: 0; padding: 22px 24px; }
-h2 { margin-bottom: 18px; }
-.metric .grid { background: #eee9ff; color: #6842bc; }
-#distribution { display: grid; gap: 12px; font-weight: 650; }
-.bar { display: grid; grid-template-columns: 120px 1fr 40px; gap: 12px; align-items: center; font-size: 13px; }
-.bar b { text-align: right; }
-.track { height: 10px; background: #f1f4f8; border-radius: 6px; }
-.track i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
-.track .Loading { color: #f6ab1f; }
-.track .InYard { color: #5087da; }
-.track .InTransit { color: #17a285; }
-.track .Available { color: #98a7bb; }
-.scroll { overflow-y: auto; scrollbar-width: thin; }
-#movements { max-height: 175px; }
-.movement { display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 0; font-size: 13px; }
-.movement small { margin-left: auto; font-size: 12px; }
-.movement i { padding: 5px; border-radius: 8px; font-size: 13px; }
-.lookup { grid-template-columns: 2fr 3fr; }
-.lookup > div { min-width: 0; }
-.lookup .search { flex: 1 1 135px; }
-#truckList { margin-top: 14px; max-height: 360px; }
-.truck-item {
-    width: 100%;
-    text-align: left;
-    background: white;
-    padding: 13px;
-    justify-content: space-between;
-    overflow-wrap: anywhere;
-}
-.truck-item small { display: block; }
-.truck-item:hover { background: #f7f9fc; }
-.truck-item[aria-pressed=true] { background: #eff5ff; border-color: #adcaef; }
-#truckDetails {
-    border-left: 1px solid var(--line);
-    padding-left: var(--gap);
-    overflow-wrap: anywhere;
-    color: var(--muted);
-}
-#truckDetails :is(.plate, h4, label, select) { color: var(--navy); }
-#truckDetails .plate { font-size: 18px; }
-#truckDetails :is(label, h4) { margin: 16px 0 6px; }
-#trip { width: 100%; }
-#dates, #nfeArea a { display: block; margin-top: 6px; }
-.upload-row { color: var(--navy); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.upload-row input::file-selector-button {
-    border: 0;
-    background: #edf2f9;
-    color: var(--navy);
-    padding: 6px 10px;
-    margin-right: 10px;
-    border-radius: 6px;
-    cursor: pointer;
-    font: inherit;
-}
-.upload-row input { padding: 5px; flex: 1 1 180px; font-size: 13px; }
+:where(.view-dashboard) {
+    .summary, .lookup { display: grid; gap: var(--gap); grid-template-columns: 1fr 1fr; }
+    .summary { margin-bottom: var(--gap); }
+    .workspace .box { min-width: 0; padding: 22px 24px; }
+    h2 { margin-bottom: 18px; }
+    .metric .grid { background: var(--violet-bg); color: var(--violet); }
+    .chart-heading h2 {margin:0;}
+    #history .chart-heading {margin-bottom:16px;}
+    .scroll { overflow-y: auto; scrollbar-width: thin; }
+    #movements { max-height: 268px; }
+    .movement { display: flex; align-items: center; gap: 10px; padding: 10px 4px 10px 0; border-bottom:1px solid var(--line); font-size: 13px; }
+    .movement small { margin-left: auto; font-size: 12px; }
+    .movement i { padding: 5px; border-radius: 8px; font-size: 13px; }
+    .lookup { grid-template-columns: 2fr 3fr; }
+    .lookup > div { min-width: 0; }
+    .lookup .search { flex: 1 1 135px; }
+    #truckList { margin-top: 14px; max-height: 360px; }
+    .truck-item {
+        width: 100%;
+        text-align: left;
+        background: var(--surface);
+        color: var(--ink);
+        padding: 13px;
+        justify-content: space-between;
+        overflow-wrap: anywhere;
+    }
+    .truck-item small { display: block; }
+    .truck-item:hover { background: var(--subtle); }
+    .truck-item[aria-pressed=true] { background: var(--tint); border-color: var(--accent); }
+    #truckDetails {
+        border-left: 1px solid var(--line);
+        padding-left: var(--gap);
+        overflow-wrap: anywhere;
+        color: var(--muted);
+    }
+    #truckDetails :is(.plate, h4, label, select) { color: var(--ink); }
+    #truckDetails .plate { font-size: 18px; }
+    #truckDetails :is(label, h4) { margin: 16px 0 6px; }
+    #trip { width: 100%; }
+    #dates, #nfeArea a { display: block; margin-top: 6px; }
+    .upload-row { color: var(--ink); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .upload-row input::file-selector-button {
+        border: 0;
+        background: var(--subtle);
+        color: var(--ink);
+        padding: 6px 10px;
+        margin-right: 10px;
+        border-radius: 6px;
+        cursor: pointer;
+        font: inherit;
+    }
+    .upload-row input { padding: 5px; flex: 1 1 180px; font-size: 13px; }
 
-@media (max-width: 880px) {
-    .summary, .lookup { grid-template-columns: 100%; }
-    .workspace .box { padding: 16px; }
-    #truckDetails { border: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
-    #truckList { max-height: 210px; }
-    .bar { grid-template-columns: 115px 1fr 25px; }
-    .movement { gap: 6px; }
-    .movement small { font-size: 11px; }
-}
-.report-link, #alerts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.report-link { color: var(--navy); background: white; border: 1px solid var(--line); padding: 11px 15px; border-radius: 9px; }
-.workspace .delays { border-color: #f7c2c9; background: #fff7f8; margin-bottom: var(--gap); color: #94263a; }
-.delays h2 { font-size: 16px; margin-bottom: 10px; }
-#alerts button { background: white; border-color: #f7c2c9; padding: 8px 12px; font-size: 13px; }
-#alerts button:hover { background: #ffe9ec; }
-.workspace .notices { background: #fffbf3; border-color: #f2d399; margin-bottom: var(--gap); }
-.notices h2 { font-size: 16px; margin-bottom: 10px; }
-#fleet-alerts { max-height: 135px; overflow-y: auto; }
-#fleet-alerts a { padding: 8px 12px; border: 1px solid #f2d399; border-radius: 8px; background: white; color: #885100; font-size: 13px; }
+    @media (max-width: 880px) {
+        .summary, .lookup { grid-template-columns: 100%; }
+        .workspace .box { padding: 16px; }
+        #truckDetails { border: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
+        #truckList { max-height: 210px; }
 
-.delivery-card {
-    display: grid;
-    gap: 6px;
-    margin-top: 10px;
-    padding: 12px;
-    color: var(--navy);
-    background: #f5f8fd;
-    border: 1px solid var(--line);
-    border-radius: 10px;
+        .movement { gap: 6px; }
+        .movement small { font-size: 11px; }
+    }
+    .report-link, #alerts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .report-link { color: var(--ink); background: var(--surface); border: 1px solid var(--line); padding: 11px 15px; border-radius: 9px; }
+    .workspace .delays { border-color: var(--line); background: var(--danger-bg); margin-bottom: var(--gap); color: var(--danger); }
+    .delays h2 { font-size: 16px; margin-bottom: 10px; }
+    #alerts button { color: var(--danger); background: var(--surface); border-color: var(--line); padding: 8px 12px; font-size: 13px; }
+    #alerts button:hover { background: var(--danger-bg); }
+    .workspace .notices { background: var(--warning-bg); border-color: var(--line); margin-bottom: var(--gap); }
+    .notices h2 { font-size: 16px; margin-bottom: 10px; }
+    #fleet-alerts { max-height: 135px; overflow-y: auto; }
+    #fleet-alerts a { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--warning); font-size: 13px; }
+
+    .delivery-card {
+        display: grid;
+        gap: 6px;
+        margin-top: 10px;
+        padding: 12px;
+        color: var(--ink);
+        background: var(--subtle);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+    }
+    .delivery-card .secondary { justify-self: start; }
+    .delivery-card span { font-size: 13px; }
+    #truckDetails .upload-row label { flex: 1 1 185px; margin: 4px 0; min-width: 0; }
+    .upload-row label :is(input, select) { display: block; width: 100%; margin-top: 5px; }
+    .upload-row small, #nfeArea small { flex-basis: 100%; display: block; color: var(--muted); }
+    #delivery form { display: grid; gap: 12px; margin-top: 14px; }
+    #delivery :is(select, input, textarea) { display: block; width: 100%; margin-top: 5px; }
+    #delivery textarea { min-height: 72px; resize: vertical; }
+    #delivery .buttons { justify-content: flex-end; gap: 10px; }
+    #delivery [role=alert] { color: var(--danger); }
+
 }
-.delivery-card .secondary { justify-self: start; }
-.delivery-card span { font-size: 13px; }
-#truckDetails .upload-row label { flex: 1 1 185px; margin: 4px 0; min-width: 0; }
-.upload-row label :is(input, select) { display: block; width: 100%; margin-top: 5px; }
-.upload-row small, #nfeArea small { flex-basis: 100%; display: block; color: var(--muted); }
-#delivery form { display: grid; gap: 12px; margin-top: 14px; }
-#delivery :is(select, input, textarea) { display: block; width: 100%; margin-top: 5px; }
-#delivery textarea { min-height: 72px; resize: vertical; }
-#delivery .buttons { justify-content: flex-end; gap: 10px; }
-#delivery [role=alert] { color: #962d36; }

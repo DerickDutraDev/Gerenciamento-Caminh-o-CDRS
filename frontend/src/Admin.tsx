@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useState, type SubmitEvent } from 'react';
 import { get, send } from './api';
 import { Password, passwordHint, type Account } from './account';
@@ -33,7 +34,7 @@ export default function Admin() {
       <title>Administração · TruckYard</title>
       <header className="page-header">
         <h1>Administração</h1>
-        <a href="/auditoria.html">Consultar auditoria</a>
+        <Link to="/auditoria.html">Consultar auditoria</Link>
       </header>
       <p id="notice" role="alert">
         {error?.message || users.error}

@@ -1,20 +1,27 @@
+import { Link, useLocation } from 'react-router';
 import { useEffect, useState, useRef } from 'react';
 import { get } from '../api';
-import { statuses, type Truck } from '../model';
+import Breakdown from '../Breakdown';
+import { statuses, type Truck, type Status } from '../model';
 import { asDate, elapsed, fleetWarnings, forecastLabel, localTime, matchesPlate, overdue } from '../format';
 import { Badge, Metrics, Refresh, Search, useQuery } from '../shared';
 import Documents from './Documents';
 import '../styles/dashboard.css';
 
+const fleetColors: Record<Status, string> = {
+  Available: '#91a3bb',
+  InYard: '#4381e3',
+  Loading: '#edaa29',
+  Unloading: '#9573df',
+  InTransit: '#12ab8b',
+  Maintenance: '#db5870',
+};
 interface Movement {
   id: number;
   type: 'Entry' | 'Exit';
   plate: string;
   timestamp: string;
 }
-const params = new URLSearchParams(location.search);
-const initialTruck = Number(params.get('truck'));
-const initialTrip = Number(params.get('trip'));
 function Alerts({ fleet, select }: { fleet: Truck[]; select: (truck: Truck) => void }) {
   const late = fleet
     .filter((t) => overdue(t.trip))
@@ -42,16 +49,16 @@ function Alerts({ fleet, select }: { fleet: Truck[]; select: (truck: Truck) => v
           <h2>Atenção à frota</h2>
           <div className="buttons" id="fleet-alerts">
             {warnings.map(({ t, notes }) => (
-              <a
+              <Link
                 key={t.id}
-                href={
+                to={
                   ['Due', 'Soon'].includes(t.serviceState)
                     ? '/manutencao.html?id=' + t.id
                     : '/motoristas.html' + (t.driverId ? '?id=' + t.driverId : '')
                 }
               >
                 {t.plate} · {notes.join(' · ')}
-              </a>
+              </Link>
             ))}
           </div>
         </section>
@@ -60,6 +67,10 @@ function Alerts({ fleet, select }: { fleet: Truck[]; select: (truck: Truck) => v
   );
 }
 export default function Dashboard() {
+  const params = new URLSearchParams(useLocation().search);
+  const initialTruck = Number(params.get('truck'));
+  const initialTrip = Number(params.get('trip'));
+
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState('all');
   const [selection, setSelection] = useState({ truck: initialTruck, trip: initialTrip });
@@ -71,16 +82,22 @@ export default function Dashboard() {
     true
   );
   const [fleet, movements] = data ?? [[], []];
-  const count = (state: string) => fleet.filter((t) => t.status === state).length;
+  const counts = new Map<Status, number>();
+  for (const { status } of fleet) counts.set(status, (counts.get(status) ?? 0) + 1);
+  const count = (state: Status) => counts.get(state) ?? 0;
+  function filterByStatus(key?: string) {
+    setSearch('');
+    setScope(key ?? 'all');
+  }
   const visible = fleet.filter(
     (t) =>
-      (scope === 'all' || (scope === 'yard' ? t.isInYard : t.status === 'InTransit')) &&
+      (scope === 'all' || (scope === 'yard' ? t.isInYard : t.status === scope)) &&
       matchesPlate(t.plate, search.trim())
   );
   const selected = visible.find((t) => t.id === selection.truck);
   useEffect(() => {
     if (initialTruck) history.current?.scrollIntoView();
-  }, []);
+  }, [initialTruck]);
   function select(t: Truck) {
     setScope('all');
     setSearch(t.plate);
@@ -95,10 +112,10 @@ export default function Dashboard() {
           <h1>Painel da operação</h1>
           <Refresh id="refreshBtn" updated={updated} refresh={refresh} />
         </div>
-        <a className="report-link" href="/relatorios.html">
+        <Link className="report-link" to="/relatorios.html">
           <i className="icon report" />
           Relatórios por período
-        </a>
+        </Link>
       </header>
       <p role="alert">{error}</p>
       <Metrics
@@ -113,18 +130,28 @@ export default function Dashboard() {
       <Alerts fleet={fleet} select={select} />
       <div className="summary">
         <section className="box">
-          <h2>Distribuição da frota</h2>
-          <div id="distribution">
-            {Object.entries(statuses).map(([key, label]) => (
-              <div className="bar" key={key}>
-                <span>{key === 'InYard' ? 'No pátio · livre' : label}</span>
-                <div className="track">
-                  <i className={key} style={{ width: (count(key) / (fleet.length || 1)) * 100 + '%' }} />
-                </div>
-                <b>{count(key)}</b>
-              </div>
-            ))}
+          <div className="chart-heading">
+            <h2>Distribuição da frota</h2>
+            {scope !== 'all' && (
+              <button className="secondary reset-filter" onClick={() => filterByStatus()}>
+                Ver todos
+              </button>
+            )}
           </div>
+          <small>Escolha uma situação para filtrar os veículos.</small>
+          <Breakdown
+            id="distribution"
+            unit="Veículos"
+            selected={scope}
+            onChange={filterByStatus}
+            items={(Object.keys(statuses) as Status[]).map((key) => ({
+              key,
+              label: key === 'InYard' ? 'Pátio livre' : statuses[key],
+              count: count(key),
+              color: fleetColors[key],
+              share: fleet.length ? Math.round((count(key) * 1000) / fleet.length) / 10 : null,
+            }))}
+          />
         </section>
         <section className="box">
           <h2>Últimas movimentações</h2>
@@ -142,7 +169,12 @@ export default function Dashboard() {
         </section>
       </div>
       <section id="history" className="box" ref={history}>
-        <h2>Viagens e documentos</h2>
+        <div className="chart-heading">
+          <h2>Viagens e documentos</h2>
+          <small role="status" id="matches">
+            {visible.length} de {fleet.length} veículos
+          </small>
+        </div>
         <div className="lookup">
           <div>
             <div className="buttons">
@@ -154,8 +186,12 @@ export default function Dashboard() {
                 onChange={(e) => setScope(e.target.value)}
               >
                 <option value="all">Toda a frota</option>
-                <option value="yard">No pátio</option>
-                <option value="transit">Em trânsito</option>
+                <option value="yard">Todos no pátio</option>
+                {Object.entries(statuses).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {key === 'InYard' ? 'Pátio livre' : label}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="scroll" id="truckList">

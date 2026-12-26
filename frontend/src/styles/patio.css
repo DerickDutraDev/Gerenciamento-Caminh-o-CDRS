@@ -1,66 +1,69 @@
-.toolbar, .row-actions { display: flex; align-items: center; gap: 12px; }
-.toolbar { padding: 22px 24px; flex-wrap: wrap; }
-.list-heading { margin-right: auto; }
-.toolbar .search { width: min(250px, 100%); }
-.row {
-    display: grid;
-    grid-template-columns: 1fr 1.2fr 1.1fr 1fr 175px;
-    align-items: center;
-    gap: 14px;
-    padding: 16px 24px;
-    overflow-wrap: anywhere;
-    border-top: 1px solid var(--line);
-}
-.headings {
-    color: var(--muted);
-    background: #f8fafd;
-    text-transform: uppercase;
-    letter-spacing: .07em;
-    font-weight: 800;
-    font-size: 11px;
-    padding-block: 13px;
-}
-.headings span:last-child { text-align: right; padding-right: 12px; }
-.vehicle { font-weight: 600; }
-.vehicle:hover { background: #fafcff; }
-.vehicle-name { display: grid; gap: 2px; text-align: left; justify-self: start; }
-.vehicle-name:hover .plate { text-decoration: underline; }
-.vehicle-name small { font-size: 12px; }
-.destination { color: var(--muted); }
-.row-actions { justify-content: end; }
-.row-actions button { font-size: 12px; min-height: 35px; padding: 7px 12px; }
-.row-actions .more { width: 32px; color: var(--muted); font-size: 17px; }
-.depart { background: var(--navy); color: white; }
-.depart:hover { background: #2c486d; }
-.details p { margin-block: 14px 22px; color: var(--muted); }
-.operations > button { flex-grow: 1; }
-.manage { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; font-size: 13px; justify-content: space-between; }
-#content > button { margin-top: 18px; }
+:where(.view-patio) {
+    .toolbar, .row-actions { display: flex; align-items: center; gap: 12px; }
+    .toolbar { padding: 22px 24px; flex-wrap: wrap; }
+    .list-heading { margin-right: auto; }
+    .toolbar .search { width: min(250px, 100%); }
+    .row {
+        display: grid;
+        grid-template-columns: 1fr 1.2fr 1.1fr 1fr 175px;
+        align-items: center;
+        gap: 14px;
+        padding: 16px 24px;
+        overflow-wrap: anywhere;
+        border-top: 1px solid var(--line);
+    }
+    .headings {
+        color: var(--muted);
+        background: var(--subtle);
+        text-transform: uppercase;
+        letter-spacing: .07em;
+        font-weight: 800;
+        font-size: 11px;
+        padding-block: 13px;
+    }
+    .headings span:last-child { text-align: right; padding-right: 12px; }
+    .vehicle { font-weight: 600; }
+    .vehicle:hover { background: var(--subtle); }
+    .vehicle-name { display: grid; gap: 2px; text-align: left; justify-self: start; }
+    .vehicle-name:hover .plate { text-decoration: underline; }
+    .vehicle-name small { font-size: 12px; }
+    .destination { color: var(--muted); }
+    .row-actions { justify-content: end; }
+    .row-actions button { font-size: 12px; min-height: 35px; padding: 7px 12px; }
+    .row-actions .more { width: 32px; color: var(--muted); font-size: 17px; }
+    .depart { background: var(--action); color: white; border: 1px solid var(--control); }
+    .depart:hover { background: #2c486d; }
+    .details p { margin-block: 14px 22px; color: var(--muted); }
+    .operations > button { flex-grow: 1; }
+    .manage { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; font-size: 13px; justify-content: space-between; }
+    #content > button { margin-top: 18px; }
 
-@media (max-width: 1120px) {
-    .row { padding-inline: 14px; gap: 8px; grid-template-columns: 1fr 1fr 135px 1fr 170px; }
-    .toolbar { padding: 16px; }
-}
+    @media (max-width: 1120px) {
+        .row { padding-inline: 14px; gap: 8px; grid-template-columns: 1fr 1fr 135px 1fr 170px; }
+        .toolbar { padding: 16px; }
+    }
 
-@media (max-width: 800px) {
-    .headings { display: none; }
-    .list-heading { width: 100%; }
-    .toolbar .search, .toolbar select { flex: 1 1 180px; }
-    .vehicle { grid-template-columns: 1fr auto; gap: 10px; }
-    .state { grid-column: 2; grid-row: 1; text-align: right; }
-    .driver, .destination { grid-column: 1; }
-    .destination::before { content: "Destino · "; }
-    .row-actions { grid-column: 2; grid-row: 2 / 4; gap: 2px; }
-    .row-actions button { min-height: 42px; padding-inline: 8px; }
+    @media (max-width: 800px) {
+        .headings { display: none; }
+        .list-heading { width: 100%; }
+        .toolbar .search, .toolbar select { flex: 1 1 180px; }
+        .vehicle { grid-template-columns: 1fr auto; gap: 10px; }
+        .state { grid-column: 2; grid-row: 1; text-align: right; }
+        .driver, .destination { grid-column: 1; }
+        .destination::before { content: "Destino · "; }
+        .row-actions { grid-column: 2; grid-row: 2 / 4; gap: 2px; }
+        .row-actions button { min-height: 42px; padding-inline: 8px; }
+    }
+    .state small, .destination small, #content p small {
+        display: block;
+        font-size: 12px;
+        margin-top: 4px;
+    }
+    .destination .danger { font-weight: 800; }
+    @media (max-width: 800px) {
+        .state { max-width: 155px; }
+        .destination { font-size: 13px; }
+    }
+    .driver small { display: block; color: var(--warning); font-size: 12px; font-weight: 700; }
+
 }
-.state small, .destination small, #content p small {
-    display: block;
-    font-size: 12px;
-    margin-top: 4px;
-}
-.destination .danger { font-weight: 800; }
-@media (max-width: 800px) {
-    .state { max-width: 155px; }
-    .destination { font-size: 13px; }
-}
-.driver small { display: block; color: #925400; font-size: 12px; font-weight: 700; }

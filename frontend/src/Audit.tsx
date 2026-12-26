@@ -1,3 +1,4 @@
+import { Link, useLocation } from 'react-router';
 import { useEffect, useState } from 'react';
 import { get } from './api';
 import { names } from './auditFields';
@@ -23,7 +24,9 @@ interface Page {
   items: EventRecord[];
   next: number | null;
 }
-const truckId = new URLSearchParams(location.search).get('truckId');
+function useTruckId() {
+  return new URLSearchParams(useLocation().search).get('truckId');
+}
 const dateTime = (value: string) =>
   asDate(value).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' });
 function format(field: string, value: Value) {
@@ -78,6 +81,7 @@ function RecordDetails({ item }: { item: EventRecord }) {
   );
 }
 function Entries({ query }: { query: string }) {
+  const truckId = useTruckId();
   const [page, setPage] = useState<Page>();
   const { data, error } = useQuery(query, (s) => get<Page>('admin/audit?' + query, s));
   const more = useAction();
@@ -130,6 +134,7 @@ function Entries({ query }: { query: string }) {
   );
 }
 export default function Audit() {
+  const truckId = useTruckId();
   const [filters, setFilters] = useState({
     query: truckId ? 'truckId=' + encodeURIComponent(truckId) : '',
     revision: 0,
@@ -186,7 +191,7 @@ export default function Audit() {
           <input type="date" name="end" />
         </label>
         <button>Filtrar</button>
-        <a href="/auditoria.html">Limpar</a>
+        <Link to="/auditoria.html">Limpar</Link>
       </form>
       <p role="alert" id="notice">
         {error}

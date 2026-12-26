@@ -58,6 +58,8 @@ Para executar diretamente com o SDK .NET 10, rode `npm ci` e `npm run build` em 
 
 ## Demonstração
 
+As imagens do pátio, do painel e dos relatórios usam dados simulados. Na primeira visita, a interface segue o tema do sistema. Use **Tema escuro** para mudar a preferência neste navegador. No celular, abra o menu pelo botão ao lado do logotipo. A tecla Esc fecha o menu e devolve o foco ao botão.
+
 1. Em **Motoristas**, cadastre um motorista de demonstração com a validade da CNH no futuro. No **Pátio**, abra **Novo caminhão**, informe a placa DEMO-01, o modelo e o motorista. Como administrador, defina 1.000 kg de capacidade útil para o exemplo. Mantenha a situação inicial **Fora do pátio**.
 2. Em **Frota**, clique em **Entrada** ao lado da placa e confirme. Em **Pátio**, clique na placa e escolha **Carregar**.
 3. Clique em **Planejar viagem** e informe Campinas como origem e Santos como destino. Abra a placa novamente para **Adicionar carga**. Informe 20 kg e use Guarujá como destino dessa carga. Em **Cargas e documentos**, selecione a carga e envie o XML de uma NF-e ou outro anexo.
@@ -140,6 +142,8 @@ O **Pátio** mostra o tempo desde a entrada e a duração do carregamento em and
 
 Ao planejar uma viagem, informe o retorno previsto ou deixe o campo vazio. Na saída, o sistema usa a mediana das últimas dez viagens concluídas com a mesma origem e destino, duração positiva e saída confirmada no histórico. Se a rota ainda não tiver dados suficientes para uma medição, a viagem fica sem previsão. Para informar ou ajustar o horário de uma viagem aberta, clique na placa e em **Definir retorno**.
 
+No **Painel**, selecione uma faixa do gráfico **Distribuição da frota** ou use Tab e Enter na legenda para filtrar os veículos. **Pátio livre** inclui apenas quem está no pátio sem carga ou descarga em andamento. **Total no pátio** inclui também os veículos nessas duas operações.
+
 O **Painel** destaca as viagens que passaram da previsão e ainda não retornaram. Clique no aviso para consultar a viagem. A lista é atualizada a cada 30 segundos enquanto a tela está ativa.
 
 Em **Relatórios**, escolha as datas inicial e final ou os atalhos de hoje, 7 e 30 dias. As datas incluem os dois dias no fuso do navegador. Entradas e saídas contam na data do movimento. As médias incluem a duração inteira de cada permanência e carregamento encerrado no período. Atrasos comparam o retorno efetivo à última previsão registrada. O CSV traz os resultados por placa com durações em segundos.
@@ -154,7 +158,9 @@ Em **Painel → Relatórios por período**, os indicadores de expedição consid
 | Entregas | Cada carga vinculada a uma viagem que saiu no período conta uma vez, independentemente de quantas NF-e possui. O painel mostra a participação de completas, parciais, recusas, devoluções e pendentes no total de cargas vinculadas. |
 | Pendências | Uma carga sem resultado permanece pendente mesmo após o retorno. Registrar a entrega depois atualiza o período da saída. Cargas avulsas, viagens planejadas e canceladas ficam fora dos percentuais de entrega. |
 
-O traço indica que faltam medições. Em **Histórico de saídas**, filtre por veículo e motorista e clique na rota para abrir a viagem e seus documentos. Os filtros se aplicam ao histórico e ao **CSV de saídas**, que inclui todas as páginas filtradas. O resumo do período e o **CSV por veículo** mantêm a visão geral da operação.
+O traço indica que faltam medições. Em **Resultado das entregas**, selecione uma categoria para ver as saídas com pelo menos uma carga naquela situação. Uma viagem com duas entregas parciais soma duas cargas no gráfico e aparece uma vez no histórico.
+
+Em **Histórico de saídas**, combine o resultado com os filtros de veículo e motorista. Clique na rota para abrir a viagem e seus documentos. Os filtros se aplicam ao histórico e ao **CSV de saídas**, que inclui todas as páginas filtradas. O resumo do período e o **CSV por veículo** mantêm a visão geral da operação.
 
 ![Relatório com dados de demonstração, 12 saídas, 76% de ocupação e 24 cargas por resultado de entrega](docs/indicadores.png)
 
@@ -174,6 +180,8 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 
 | Decisão | Motivo e consequência |
 | --- | --- |
+| Navegação e temas | O React Router mantém os endereços existentes e permite usar Voltar e Avançar sem recarregar a aplicação. [Variáveis CSS](frontend/src/styles/theme.css) centralizam cores, espaçamento e foco. A preferência de tema fica no navegador e acompanha as abas abertas. |
+| Gráficos interativos | O [mesmo componente](frontend/src/Breakdown.tsx) apresenta frota e entregas em SVG. A legenda usa botões com nome, valores e estado de seleção para permitir a consulta por teclado e sem depender das cores. |
 | React com TypeScript estrito | As [telas](frontend/src/main.tsx) são carregadas sob demanda. Componentes e hooks [compartilhados](frontend/src/shared.tsx) tratam formulários, estados de envio e cancelamento de consultas antigas. |
 | Vite e ASP.NET Core 10 no mesmo serviço | O servidor mantém os endereços `.html` e autoriza o acesso por perfil. O [cliente HTTP](frontend/src/api.ts) usa o cookie da sessão e envia o token antifalsificação nas gravações, inclusive no envio de documentos. |
 | EF Core e SQLite em volume persistente | Simplificam a instalação em uma unidade. O SQLite serializa as escritas. Uma expansão para várias instâncias exigiria rever o banco e o armazenamento de anexos. |
@@ -217,7 +225,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
-| React e TypeScript | Navegação por perfil, envio repetido, respostas fora de ordem, token da sessão, períodos e exportação CSV | [Componentes e hooks](frontend/src/ui.test.tsx) e [formatação](frontend/src/format.test.ts) |
+| React e TypeScript | Navegação por perfil, temas, seleção nos gráficos, envio repetido, respostas fora de ordem, token da sessão, períodos e exportação CSV | [Componentes e hooks](frontend/src/ui.test.tsx) e [formatação](frontend/src/format.test.ts) |
 | Docker e navegador | Sessão, persistência entre requisições, edição da placa, importação de XML, anexos e entrega parcial após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
 A CI verifica os tipos, compila o frontend e roda os testes do Vitest com React Testing Library. A análise do .NET 10 trata os avisos das regras recomendadas como erros. Execute as mesmas etapas com Docker.
@@ -264,7 +272,7 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também valida os indicadores e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao terminar, remove a instância de teste e seus volumes.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao terminar, remove a instância de teste e seus volumes.
 
 Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
 
