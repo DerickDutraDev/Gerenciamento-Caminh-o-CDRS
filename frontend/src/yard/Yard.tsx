@@ -6,7 +6,9 @@ import { notifyChange } from '../api';
 import { elapsed, fleetWarnings, forecastLabel, overdue, timing } from '../format';
 import { Badge, Metrics, Refresh, Search, useAccount } from '../shared';
 import { statuses, type Truck } from '../model';
-import { Editor, Departure, type Task, type Open } from './Editor';
+import { Editor } from './Editor';
+import { Departure } from './TruckDetails';
+import type { Task, Open } from './tasks';
 import '../styles/patio.css';
 
 function Primary({ truck: t, open }: { truck: Truck; open: Open }) {

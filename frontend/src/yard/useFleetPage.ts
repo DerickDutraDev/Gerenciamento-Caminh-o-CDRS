@@ -11,7 +11,7 @@ interface FleetPage {
   totals: { fleet: number; yard: number; transit: number; loading: number; unloading: number };
 }
 
-export function useFleetPage(scope: 'all' | 'transit' | 'yard' | 'outside' | null) {
+export function useFleetPage(scope: 'all' | 'transit' | 'yard' | 'outside') {
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('');
@@ -25,14 +25,14 @@ export function useFleetPage(scope: 'all' | 'transit' | 'yard' | 'outside' | nul
     }, 220);
     return () => clearTimeout(timer);
   }, [search, pending]);
-  const params = new URLSearchParams({ scope: scope ?? 'all', page: String(page) });
+  const params = new URLSearchParams({ scope, page: String(page) });
   if (filter) params.set('status', filter);
   if (term) params.set('q', term);
   const path = 'trucks/page?' + params;
   const result = useQuery(
-    scope && !pending ? path : null,
+    !pending ? path : null,
     (signal) => get<FleetPage>(path, signal),
-    !!scope && scope !== 'outside'
+    scope !== 'outside'
   );
   const current = result.data?.page;
   useEffect(() => {
