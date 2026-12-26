@@ -75,3 +75,24 @@ h2 { margin-bottom: 18px; }
 .notices h2 { font-size: 16px; margin-bottom: 10px; }
 #fleet-alerts { max-height: 135px; overflow-y: auto; }
 #fleet-alerts a { padding: 8px 12px; border: 1px solid #f2d399; border-radius: 8px; background: white; color: #885100; font-size: 13px; }
+
+.delivery-card {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 12px;
+    color: var(--navy);
+    background: #f5f8fd;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+.delivery-card .secondary { justify-self: start; }
+.delivery-card span { font-size: 13px; }
+#truckDetails .upload-row label { flex: 1 1 185px; margin: 4px 0; min-width: 0; }
+.upload-row label :is(input, select) { display: block; width: 100%; margin-top: 5px; }
+.upload-row small, #nfeArea small { flex-basis: 100%; display: block; color: var(--muted); }
+#delivery form { display: grid; gap: 12px; margin-top: 14px; }
+#delivery :is(select, input, textarea) { display: block; width: 100%; margin-top: 5px; }
+#delivery textarea { min-height: 72px; resize: vertical; }
+#delivery .buttons { justify-content: flex-end; gap: 10px; }
+#delivery [role=alert] { color: #962d36; }

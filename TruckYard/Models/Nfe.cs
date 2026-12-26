@@ -4,6 +4,9 @@ public class Nfe
 {
     public Guid? OperationId { get; set; }
     public string? ContentHash { get; set; }
+    public int? CargoId { get; set; }
+    public string? AccessKey { get; set; }
+    public string? Recipient { get; set; }
     public int? TripId { get; set; }
     public Trip? Trip { get; set; }
     public int Id { get; set; }

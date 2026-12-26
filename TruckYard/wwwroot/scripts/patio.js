@@ -315,12 +315,13 @@ function cargo(truck) {
     form('Adicionar carga · ' + truck.plate, `
         <small>Capacidade útil de ${truck.capacityKg.toLocaleString('pt-BR')} kg</small>
         <label>Descrição<input required name="description" maxlength="200"></label>
+        ${truck.trip ? '<label>Destino da carga (opcional)<input name="destination" maxlength="120" placeholder="Usar destino da viagem"></label>' : ''}
         <label>Lote (opcional)<input name="lot" maxlength="60"></label>
         <small>Para outro volume igual, use um lote distinto.</small>
         <label>Peso em kg<input required name="weightKg" type="number" min="0.01" step="0.01"></label>`,
         'Adicionar carga', data => sendJson('/api/cargo', 'POST',
             { truckId: truck.id, expectedTripId: truck.trip?.id ?? 0,
-                operationId, lot: data.lot, description: data.description, weightKg: Number(data.weightKg) }),
+                operationId, destination: data.destination, lot: data.lot, description: data.description, weightKg: Number(data.weightKg) }),
         'Carga adicionada');
 }
 

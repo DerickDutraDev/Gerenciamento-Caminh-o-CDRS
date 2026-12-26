@@ -15,9 +15,11 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment, Doc
     [Authorize(Policy = "Operate")]
     [HttpPost("upload/{truckId}")]
     [RequestSizeLimit(DocumentService.MaxBytes + 65536)]
-    public Task<IActionResult> UploadNfe(int truckId, IFormFile file, [FromQuery] int? expectedTripId, [FromQuery] Guid operationId) =>
-        documents.Upload(truckId, expectedTripId, operationId, file).Respond(nfe => Ok(new NfeDto
+    public Task<IActionResult> UploadNfe(int truckId, IFormFile file, [FromQuery] int? expectedTripId, [FromQuery] Guid operationId,
+        [FromForm] int? cargoId, [FromForm] string? accessKey) =>
+        documents.Upload(truckId, expectedTripId, operationId, file, cargoId, accessKey).Respond(nfe => Ok(new NfeDto
         {
+            AccessKey = nfe.AccessKey, Recipient = nfe.Recipient, CargoId = nfe.CargoId,
             Id = nfe.Id, TripId = nfe.TripId, UploadDate = nfe.UploadDate,
             FileName = nfe.FileName, FilePath = nfe.FilePath, TruckId = nfe.TruckId
         }));
@@ -26,7 +28,7 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment, Doc
     public async Task<IActionResult> List(int truckId)
     {
         var files = await db.Nfes.Where(n => n.TruckId == truckId)
-            .Select(n => new { n.Id, n.TripId, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
+            .Select(n => new { n.Id, n.TripId, n.CargoId, n.AccessKey, n.Recipient, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
             .ToListAsync();
         return Ok(files);
     }

@@ -57,7 +57,7 @@ public sealed class TruckService(AppDbContext db)
         {
             if (!LoadLimit.Valid(capacity)) return InvalidCapacity();
             if (truck.Status == TruckStatus.InTransit) return Conflict("Aguarde o retorno para alterar a capacidade.");
-            if (!await LoadFits(id, trip?.Id, capacity) || trip != null && !await LoadFits(id, null, capacity))
+            if (!await LoadFits(id, trip?.Id, capacity))
                 return Conflict("A capacidade é menor que a carga cadastrada.");
         }
 
@@ -187,7 +187,7 @@ public sealed class TruckService(AppDbContext db)
 
     private async Task<bool> LoadFits(int truckId, int? tripId, decimal capacity)
     {
-        var weights = await db.Cargos.Where(c => c.TruckId == truckId && c.TripId == tripId)
+        var weights = await db.CurrentLoads(truckId, tripId)
             .Select(c => c.WeightKg).ToListAsync();
         return LoadLimit.Fits(capacity, weights);
     }
@@ -208,7 +208,13 @@ public sealed class TruckService(AppDbContext db)
     private async Task RecordMovementAsync(Movement movement, Trip? trip)
     {
         db.Movements.Add(movement);
-        if (movement.Type != MovementType.Exit || trip == null || trip.ExpectedReturnAt.HasValue) return;
+        if (movement.Type == MovementType.Entry)
+        {
+            foreach (var cargo in await db.CurrentLoads(movement.TruckId, trip?.Id).ToListAsync())
+                cargo.ReleasedAt = movement.Timestamp;
+            return;
+        }
+        if (trip == null || trip.ExpectedReturnAt.HasValue) return;
 
         var previous = await db.Trips
             .Where(t => t.Origin == trip.Origin && t.Destination == trip.Destination &&

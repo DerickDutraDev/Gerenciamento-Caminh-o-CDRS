@@ -13,6 +13,9 @@ public sealed class CargoService(AppDbContext db)
         if (dto.ExpectedTripId is null or < 0 || dto.OperationId == Guid.Empty)
             return Invalid("Informe a operação e a viagem esperada. Use zero para carga avulsa.");
         var description = dto.Description.Trim();
+        var destination = string.IsNullOrWhiteSpace(dto.Destination) ? null : dto.Destination.Trim();
+        if (destination?.Length > 120 || destination != null && dto.ExpectedTripId == 0)
+            return Invalid("Informe um destino de até 120 caracteres para uma viagem aberta.");
         var lot = string.IsNullOrWhiteSpace(dto.Lot) ? null : dto.Lot.Trim().ToUpperInvariant();
         if (description.Length is < 1 or > 200 || lot?.Length > 60 || !LoadLimit.Valid(dto.WeightKg))
             return Invalid("Confira a descrição, o lote e o peso em kg com até duas casas decimais.");
@@ -21,7 +24,8 @@ public sealed class CargoService(AppDbContext db)
         if (previous != null)
         {
             if (previous.TruckId != dto.TruckId || (previous.TripId ?? 0) != dto.ExpectedTripId ||
-                previous.Description != description || previous.WeightKg != dto.WeightKg || previous.Lot != lot)
+                previous.Description != description || previous.WeightKg != dto.WeightKg || previous.Lot != lot ||
+                previous.Destination != destination)
                 return Conflict("Esta operação já foi registrada com outros dados.");
             return previous;
         }
@@ -36,7 +40,7 @@ public sealed class CargoService(AppDbContext db)
         if (truck.CapacityKg == null)
             return Conflict("Peça ao administrador que informe a capacidade do caminhão.");
 
-        var items = await db.Cargos.AsNoTracking().Where(c => c.TruckId == truck.Id && c.TripId == tripId).ToListAsync();
+        var items = await db.CurrentLoads(truck.Id, tripId).AsNoTracking().ToListAsync();
         if (lot != null && items.Any(c => c.Lot == lot))
             return Conflict("Este lote já está registrado.");
         if (lot == null && items.Any(c => c.WeightKg == dto.WeightKg &&
@@ -47,10 +51,31 @@ public sealed class CargoService(AppDbContext db)
 
         var cargo = new Cargo
         {
-            OperationId = dto.OperationId, Lot = lot, Description = description,
+            Destination = destination, OperationId = dto.OperationId, Lot = lot, Description = description,
             WeightKg = dto.WeightKg, TripId = tripId, TruckId = truck.Id
         };
         db.Cargos.Add(cargo);
+        return cargo;
+    });
+
+    public Task<Operation<Cargo>> RecordDelivery(int id, DeliveryRequest request) => db.ExecuteAsync<Cargo>(async () =>
+    {
+        var cargo = await db.Cargos.Include(c => c.Trip).Include(c => c.Truck)
+            .SingleOrDefaultAsync(c => c.Id == id);
+        if (cargo == null) return Missing("Carga não encontrada.");
+        if (cargo.TruckId != request.TruckId || cargo.TripId != request.TripId ||
+            cargo.Trip?.DepartedAt == null || cargo.Trip.CancelledAt.HasValue)
+            return Conflict("Confira a carga e a viagem. A entrega exige uma saída registrada.");
+
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        if (cargo.Outcome != null)
+        {
+            if (cargo.Outcome == request.Outcome && cargo.DeliveredKg == request.DeliveredKg &&
+                cargo.DeliveryReason == reason) return cargo;
+            return Conflict("Esta carga já possui um resultado de entrega.");
+        }
+        if (cargo.RecordDelivery(request.Outcome, request.DeliveredKg, reason, DateTime.UtcNow) is string error)
+            return Invalid(error);
         return cargo;
     });
 }

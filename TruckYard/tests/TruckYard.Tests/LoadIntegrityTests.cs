@@ -66,6 +66,25 @@ public class LoadIntegrityTests : ApiTest
     }
 
     [Fact]
+    public async Task PlanningCannotHideStandaloneWeightAndReturnFreesTheCapacity()
+    {
+        var id = await RegisterVehicle("ABC1234", await AddDriver(), 10);
+        var load = new { truckId = id, expectedTripId = 0, operationId = Guid.NewGuid(), weightKg = 6, description = "A" };
+        (await client.PostAsJsonAsync("/api/cargo", load)).EnsureSuccessStatusCode();
+        var trip = await PlanTrip(id, "Itu");
+        var extra = load with { expectedTripId = trip.Id, operationId = Guid.NewGuid(), description = "B" };
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/cargo", extra)).StatusCode);
+        var move = new { truckId = id, expectedTripId = trip.Id };
+        (await client.PostAsJsonAsync("/api/movements/exit", move)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", move)).EnsureSuccessStatusCode();
+        var history = Assert.Single((await client.GetFromJsonAsync<CargoDto[]>($"/api/cargo/truck/{id}"))!);
+        Assert.NotNull(history.ReleasedAt);
+        Assert.Null(history.TripId);
+        var next = load with { operationId = Guid.NewGuid(), weightKg = 10 };
+        (await client.PostAsJsonAsync("/api/cargo", next)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task CompetingLoadsCannotExceedCapacity()
     {
         var truckId = await RegisterVehicle("ABC1000", capacityKg: 10);

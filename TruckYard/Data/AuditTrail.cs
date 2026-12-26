@@ -85,15 +85,22 @@ internal static class AuditTrail
                 case Cargo cargo:
                     record.TruckId = cargo.TruckId;
                     record.TripId = cargo.TripId;
-                    record.Action = "Carga adicionada";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Cargo.Description), nameof(Cargo.Lot), nameof(Cargo.WeightKg)));
+                    if (entry.State == EntityState.Modified && entry.Property(nameof(Cargo.ReleasedAt)).IsModified)
+                        continue;
+                    record.Action = entry.State == EntityState.Added ? "Carga adicionada" : "Entrega registrada";
+                    record.Reason = cargo.DeliveryReason;
+                    var cargoChanges = Changes(entry, nameof(Cargo.Description), nameof(Cargo.Lot), nameof(Cargo.WeightKg),
+                        nameof(Cargo.Destination), nameof(Cargo.DeliveredKg), nameof(Cargo.Outcome), nameof(Cargo.RecordedAt));
+                    if (entry.State != EntityState.Added)
+                        cargoChanges["CargoId"] = new { after = cargo.Id };
+                    record.Changes = JsonSerializer.Serialize(cargoChanges);
                     break;
 
                 case Nfe file:
                     record.TruckId = file.TruckId;
                     record.TripId = file.TripId;
                     record.Action = "Documento anexado";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Nfe.FileName)));
+                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Nfe.FileName), nameof(Nfe.CargoId)));
                     break;
 
                 case YardSettings:
