@@ -5,6 +5,7 @@ namespace TruckYard.Dtos;
 public class TruckDto
 {
     public int Id { get; set; }
+    public Guid Version { get; set; }
     public string Plate { get; set; } = "";
     public decimal? CapacityKg { get; set; }
     public string Model { get; set; } = "";
@@ -20,6 +21,7 @@ public class TruckDto
     public static TruckDto From(Truck truck) => new()
     {
         Id = truck.Id,
+        Version = truck.Version,
         Plate = truck.Plate,
         CapacityKg = truck.CapacityKg,
         Model = truck.Model,

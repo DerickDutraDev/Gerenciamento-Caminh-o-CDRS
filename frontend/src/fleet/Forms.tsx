@@ -58,6 +58,7 @@ export function DriverDialog({ task, fleet, close, done }: Actions & { task: Dri
       onSave={async (data) => {
         await send('trucks/' + (d.truckId ?? data.truck), 'PUT', {
           driverId: d.truckId ? 0 : d.id,
+          expectedVersion: fleet.find((t) => t.id === (d.truckId ?? Number(data.truck)))?.version,
           expectedDriverId: d.truckId ? d.id : 0,
         });
         done();

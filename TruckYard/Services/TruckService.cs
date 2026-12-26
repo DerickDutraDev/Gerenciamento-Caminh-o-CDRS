@@ -41,6 +41,7 @@ public sealed class TruckService(AppDbContext db)
     {
         var truck = await db.TruckForOperationAsync(id);
         if (truck == null) return Missing();
+        if (dto.ExpectedVersion.HasValue && truck.Version != dto.ExpectedVersion) return OperationRequest.Changed();
         if (truck.StateConflict(dto.ExpectedDriverId, dto.ExpectedStatus) is string stale)
             return Conflict(stale);
 
@@ -99,9 +100,23 @@ public sealed class TruckService(AppDbContext db)
 
     public Task<Operation<Movement>> Register(RegisterMovementDto dto, MovementType type) => db.ExecuteAsync<Movement>(async () =>
     {
+        string? hash = null;
+        if (dto.OperationId is Guid id)
+        {
+            if (id == Guid.Empty) return Invalid("Identificador de operação inválido.");
+            hash = OperationRequest.Hash(new { type, dto });
+            var previous = await db.Movements.SingleOrDefaultAsync(m => m.OperationId == id);
+            if (previous != null)
+            {
+                if (previous.RequestHash != hash) return OperationRequest.Reused();
+                return previous;
+            }
+        }
+
         var truck = await db.TruckForOperationAsync(dto.TruckId);
         if (truck == null) return Missing();
 
+        if (dto.ExpectedVersion.HasValue && truck.Version != dto.ExpectedVersion) return OperationRequest.Changed();
         if (truck.StateConflict(dto.ExpectedDriverId, dto.ExpectedStatus) is string stale)
             return Conflict(stale);
 
@@ -117,6 +132,8 @@ public sealed class TruckService(AppDbContext db)
                 ? "O caminhão já está no pátio."
                 : "O caminhão já está fora do pátio.");
 
+        movement.OperationId = dto.OperationId;
+        movement.RequestHash = hash;
         if (await RecordMovementAsync(movement, trip) is Failure loadError) return loadError;
         return movement;
     });

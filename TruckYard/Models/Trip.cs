@@ -3,6 +3,11 @@ namespace TruckYard.Models;
 public class Trip
 {
     public int Id { get; set; }
+    public Guid Version { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid? OperationId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RequestHash { get; set; }
     public int TruckId { get; set; }
     public string Origin { get; set; } = "";
     public string Destination { get; set; } = "";

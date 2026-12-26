@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using TruckYard.Data;
 
 namespace TruckYard.Services;
@@ -21,6 +23,18 @@ public sealed class Operation<T> where T : class
 
     public static implicit operator Operation<T>(T value) => new(value);
     public static implicit operator Operation<T>(Failure failure) => new(failure);
+}
+
+internal static class OperationRequest
+{
+    public static string Hash<T>(T request) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
+
+    public static Failure Reused() =>
+        Failure.Conflict("Esta operação já foi registrada com outros dados.");
+
+    public static Failure Changed() =>
+        Failure.Conflict("Outro operador alterou o registro. Atualize a tela e confira os dados antes de confirmar.");
 }
 
 internal static class YardTransaction

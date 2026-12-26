@@ -43,6 +43,12 @@ public class AppDbContext : IdentityUserContext<YardUser>
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        foreach (var entry in ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.Entity is Truck truck) truck.Version = Guid.NewGuid();
+            if (entry.Entity is Trip trip) trip.Version = Guid.NewGuid();
+        }
+
         var actor = http?.HttpContext?.User;
         if (actor == null) return await base.SaveChangesAsync(cancellationToken);
         var events = AuditTrail.Capture(ChangeTracker, actor);
@@ -60,6 +66,8 @@ public class AppDbContext : IdentityUserContext<YardUser>
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<Movement>().HasIndex(m => m.OperationId).IsUnique();
+        builder.Entity<Trip>().HasIndex(t => t.OperationId).IsUnique();
         builder.Entity<Movement>().HasIndex(m => m.Timestamp);
         builder.Entity<Movement>().HasIndex(m => m.TripId)
             .IsUnique().HasFilter("Type = 1 AND TripId IS NOT NULL");
