@@ -118,6 +118,12 @@ Acesse **Pendências** para consultar a unidade. Os quatro filtros mostram as co
 | Manutenção | Há manutenção em andamento ou a quilometragem atingiu a revisão prevista | Consultar o histórico de manutenção |
 | Entregas pendentes | A viagem saiu e a carga continua sem resultado, mesmo após o retorno | Registrar o resultado da carga selecionada |
 
+![Central com quatro pendências simuladas e os atalhos para registrar retorno, entrega, CNH e manutenção](docs/pendencias.png)
+
+[Ver a central no celular](docs/pendencias-celular.png)
+
+Use **Ctrl + K** ou **⌘ + K** em qualquer tela autenticada para abrir a busca rápida. No celular, toque na lupa do menu superior. A janela mostra até cinco resultados. Use **Tab** para escolher um deles, **Enter** no campo para ver a lista completa ou **Esc** para voltar ao campo anterior. Com um formulário modal aberto, o atalho fica suspenso.
+
 A **busca global** encontra placa com ou sem hífen, modelo, motorista, origem, destino, número da viagem, arquivo, destinatário ou chave da NF-e. Use `#123` para localizar uma viagem pelo número. Os links de documentos e entregas preservam a viagem de origem. Gestores acessam as consultas em modo de leitura.
 
 A [consulta da central](TruckYard/Data/OperationsQuery.cs) usa os registros operacionais existentes. O SQLite calcula contagens e páginas de 20 itens na mesma transação de leitura. A linha do tempo inclui eventos com data registrada, como início do carregamento, saída, entrada, cancelamento, documentos, resultados de entrega e manutenção. A auditoria administrativa permanece separada.
@@ -348,14 +354,16 @@ O roteiro de integração cria um administrador com senha aleatória e exige uma
 Com Docker e Python 3.13, execute na raiz do projeto.
 
 ```sh
-python scripts/test_load.py --trucks 5000 --requests 40 --workers 4
+python scripts/test_load.py --trucks 5000 --requests 30 --workers 4
 ```
 
-O [teste](scripts/test_load.py) cria uma instância temporária com veículos, motoristas, viagens e intervalos simulados. Aquece cada consulta, verifica o número de registros e mede os bytes do JSON, a mediana e o percentil 95 do tempo até receber a resposta completa. A CI usa 2 mil veículos e oito consultas por cenário. Os tempos dependem da máquina e da concorrência. O teste exercita leituras autenticadas e não mede a capacidade de gravação do SQLite.
+O [teste](scripts/test_load.py) cria uma instância temporária com veículos, motoristas, viagens e intervalos simulados. Aquece cada consulta, verifica o número de registros e mede os bytes do JSON, a mediana e o percentil 95 do tempo até receber a resposta completa. A CI usa 2 mil veículos e oito consultas por cenário. Os oito cenários incluem as pendências, a busca por placa e rota e o histórico. Com 30 consultas e um aquecimento por cenário, o teste padrão faz 248 leituras, abaixo da cota de 300 leituras por minuto da conta. Os tempos dependem da máquina e da concorrência. O teste exercita leituras autenticadas e não mede a capacidade de gravação do SQLite.
 
 ### Teste de interface
 
 O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao final, restaura uma cópia em outro projeto Compose, confirma o login, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
+
+O roteiro também testa a busca rápida pelo teclado, a recuperação do foco ao fechar a janela, os atalhos permitidos ao gestor e a ausência de rolagem horizontal na busca e no histórico em larguras de 320, 390 e 768 pixels.
 
 Com o Docker em execução, use um ambiente virtual Python 3.13 e rode na raiz do repositório.
 

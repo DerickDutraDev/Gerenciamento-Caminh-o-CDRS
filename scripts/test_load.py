@@ -48,6 +48,7 @@ def seed(path, count):
             ((i, f"TY{i:06}", i, f"Motorista {i}", i % 5, i % 5 in (1, 2, 3), f"-{i} minutes")
              for i in range(1, count + 1)),
         )
+        db.execute("UPDATE Drivers SET LicenseExpiresOn = date('now', '-1 day') WHERE Id % 5 = 1")
         db.execute("""INSERT INTO Intervals (TruckId, Kind, StartedAt)
                       SELECT Id, 0, LastUpdate FROM Trucks WHERE IsInYard""")
         db.execute("""INSERT INTO Intervals (TruckId, Kind, StartedAt)
@@ -114,7 +115,7 @@ def measure(url, headers, path, requests, workers, expected):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trucks", type=int, default=5000)
-    parser.add_argument("--requests", type=int, default=40)
+    parser.add_argument("--requests", type=int, default=30)
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     if not (100 <= args.trucks <= 100000 and 1 <= args.requests <= 1000 and 1 <= args.workers <= 32):
@@ -122,5 +123,7 @@ if __name__ == "__main__":
     with server(args.trucks) as (url, headers):
         print(f"{args.trucks} veículos, {args.requests} consultas por cenário, {args.workers} clientes")
         for path, expected in [("trucks/overview", args.trucks), ("trucks/page", 25),
-                               ("trucks/page?scope=yard", 25), ("trucks/page?q=TY-000023", 1)]:
+                               ("trucks/page?scope=yard", 25), ("trucks/page?q=TY-000023", 1),
+                               ("operations/pending", 20), ("operations/search?q=Santos", 20),
+                               ("operations/search?q=TY-000023", 1), ("operations/history/2", 1)]:
             measure(url, headers, path, args.requests, args.workers, expected)

@@ -193,6 +193,39 @@ def round_trip(page, vehicle):
         expect(page.locator("#dates")).to_contain_text(text)
 
 
+def check_quick_search(page):
+    page.locator("#search").focus()
+    page.keyboard.press("Control+k")
+    dialog = page.locator("#quick-search")
+    field = dialog.get_by_role("searchbox")
+    expect(field).to_be_focused()
+    field.fill("ana lima")
+    expect(dialog.get_by_role("link")).to_contain_text("Ana Lima")
+    page.keyboard.press("Escape")
+    expect(page.locator("#search")).to_be_focused()
+    page.locator("#createTruck").click()
+    page.keyboard.press("Control+k")
+    expect(dialog).to_have_count(0)
+    expect(page.locator("#dialog")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#createTruck")).to_be_focused()
+
+    for width in (320, 390, 768):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.get_by_role("button", name="Abrir busca global").click()
+        field.fill("Santos")
+        expect(dialog.get_by_role("link")).to_contain_text("Santos")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+        field.press("Enter")
+        expect(page.locator(".op-item.trip")).to_contain_text("Santos")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator(".op-history").click()
+        expect(page.locator(".op-timeline .document")).to_have_count(3)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+
 def check_operations(page):
     page.locator('nav a[href="/operacao.html"]').click()
     expect(page.locator(".op-filter.delivery strong")).to_have_text("0")
@@ -306,6 +339,13 @@ def check_roles(page):
     page.locator('a[href="/motoristas.html"]').click()
     expect(page.locator("#list")).to_contain_text("Ana Lima")
     expect(page.locator("#create, #list button")).to_have_count(0)
+    page.keyboard.press("Control+k")
+    page.locator("#quick-search input").fill("Ana Lima")
+    result = page.locator("#quick-search a")
+    expect(result).to_contain_text("Consultar motorista")
+    result.click()
+    expect(page.locator("#list")).to_contain_text("Ana Lima")
+    expect(page.locator("dialog, #create, #list button")).to_have_count(0)
 
 
 def check_restore(browser, project, compose, password):
@@ -360,6 +400,7 @@ def main():
         round_trip(page, vehicle)
         check_report(page)
         check_operations(page)
+        check_quick_search(page)
         check_maintenance(page)
         check_roles(page)
         check_restore(browser, project, compose, password)
