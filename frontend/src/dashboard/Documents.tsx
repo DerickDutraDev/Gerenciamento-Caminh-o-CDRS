@@ -316,6 +316,9 @@ export default function Documents({
         <option value="0">Sem viagem vinculada</option>
       </select>
       <Dates trip={trip} />
+      {trip?.departedAt && !trip.cancelledAt && (
+        <Link to={'/custos.html?trip=' + trip.id}>Custos e quilometragem →</Link>
+      )}
       <h4>Cargas</h4>
       <Loads key={'loads' + tripId} cargos={cargos} trip={trip} cargoId={cargoId} reload={refresh} />
       <h4>NF-e e documentos</h4>

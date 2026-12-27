@@ -60,6 +60,12 @@ export function dateField(date: Date) {
     .map((n) => String(n).padStart(2, '0'))
     .join('-');
 }
+export function preset(days: number) {
+  const date = new Date();
+  const last = dateField(date);
+  date.setDate(date.getDate() - days + 1);
+  return { first: dateField(date), last };
+}
 export function period(first: string, last: string) {
   if (first > last) throw new Error('A data inicial deve ser anterior ou igual à final.');
   const from = new Date(first + 'T00:00:00');

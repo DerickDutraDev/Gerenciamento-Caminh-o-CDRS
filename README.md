@@ -34,8 +34,8 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 
 | Perfil | Permissões |
 | --- | --- |
-| Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos e os relatórios. |
-| Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas e notas. |
+| Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos, os custos e os relatórios. |
+| Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas, notas e despesas. |
 | Administrador | Também define a capacidade dos caminhões, remove veículos sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários e consulta a auditoria. |
 
 Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
@@ -182,6 +182,33 @@ Resultados diferentes de entrega completa exigem motivo. Cada carga tem um resul
 
 **Mudança para clientes da API.** Nos dois POSTs, gere um UUID para cada novo lançamento e reutilize o mesmo `operationId` nas tentativas após falha de conexão. Informe em `expectedTripId` a viagem vista pelo operador ou zero para um registro avulso. O servidor responde com HTTP 400 se faltar um identificador e 409 se a viagem mudou antes de um novo lançamento.
 
+## Custos de viagem
+
+Abra **Custos** e selecione uma placa ou use **Custos e quilometragem** na viagem do painel. A consulta começa nos últimos 30 dias e aceita períodos de até 366 dias. A data da saída determina o período, mesmo quando o comprovante chega depois do retorno. As abas **Viagens**, **Veículos** e **Rotas** exportam o período completo em CSV. O filtro de texto afeta apenas a lista na tela.
+
+![Distribuição de custos e viagens do período com dados simulados](docs/custos.png)
+
+### Lançamentos e quilometragem
+
+- Após a saída, o operador ou administrador pode informar abastecimento, pedágio e manutenção atribuídos à viagem. O valor é o total pago em reais, de R$ 0,01 a R$ 1.000.000,00. Apenas o abastecimento exige litros, de 0,001 a 10.000, com até três casas decimais. Ordens de manutenção não geram cobranças automáticas.
+- Informe o emissor e o número do comprovante. A identificação é única na unidade. A aplicação desconsidera diferenças de caixa e espaços redundantes. Reenviar a mesma operação devolve o lançamento original. Reutilizar o identificador com outros dados ou cadastrar novamente o comprovante gera conflito, inclusive entre contas.
+- Após o retorno, registre os valores do hodômetro na saída e na chegada. O segundo deve ser maior. A leitura conhecida antes da saída serve como limite inferior. Lançamentos históricos respeitam as demais viagens medidas e as manutenções, sem reduzir a leitura atual do caminhão. O aumento da leitura atualiza a situação da revisão preventiva.
+- Confira os dados antes de salvar. Os lançamentos e as leituras são definitivos nesta versão e ficam na auditoria. A migração mantém os dados antigos sem estimar distâncias ou gerar despesas.
+
+### Indicadores de eficiência
+
+O total inclui todas as despesas das viagens do período, inclusive em trânsito. Os índices consideram viagens concluídas com despesas e dividem os totais das viagens elegíveis, sem calcular uma média das médias. Cada cartão mostra quantas viagens entraram na conta. Um traço indica que faltam dados.
+
+| Indicador | Cálculo |
+| --- | --- |
+| Custo por km | Despesas das viagens com distância registrada divididas pelos quilômetros dessas viagens. |
+| Consumo estimado | Quilômetros das viagens com leituras e abastecimento divididos pelos litros comprados nelas. Variações no nível do tanque afetam a estimativa. |
+| Custo por entrega | Despesas das viagens sem cargas pendentes divididas pela quantidade de cargas entregues integral ou parcialmente. Recusas e devoluções mantêm o custo sem acrescentar entregas. |
+
+O relatório agrupa veículos pelo identificador do cadastro e exibe a placa da saída mais recente do grupo, quando registrada. A rota mantém a direção entre origem e destino. Zeros no total representam a ausência de despesas lançadas. [Exemplo de uma viagem no celular](docs/custos-celular.png).
+
+As consultas usam `GET /api/costs?from=...&until=...` com início inclusivo e fim exclusivo e `GET /api/costs/{tripId}`. Para gravar, use `POST /api/costs/{tripId}/expenses` com `truckId`, `operationId` (UUID mantido em reenvios), `category` (`Fuel`, `Toll` ou `Maintenance`), `receipt`, `amount` e `liters` apenas para combustível. O registro de distância usa `PUT /api/costs/{tripId}/distance` com `truckId`, `startKm` e `endKm`.
+
 ## Motoristas e manutenção
 
 Em **Motoristas**, cadastre o nome e a validade da CNH. Selecione **Vincular** para atribuir um caminhão livre ou use **Editar cadastro** na frota para substituir o motorista. Cada motorista fica vinculado a um caminhão por vez. A saída registra o nome na viagem e impede a troca até o retorno.
@@ -297,6 +324,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
+| Custos | Limites de valores e litros, reenvio simultâneo, comprovantes entre contas, hodômetro, migração e índices ponderados | [Custos de viagem](TruckYard/tests/TruckYard.Tests/CostTests.cs) |
 | Central de pendências | Entregas após o retorno, viagens canceladas, validade da CNH, busca e paginação | [Consultas operacionais](TruckYard/tests/TruckYard.Tests/OperationsQueryTests.cs) |
 | Portaria | Edição de situação e movimentação direta, CNH vencida, peso no limite e liberação das cargas | [Transições do pátio](TruckYard/tests/TruckYard.Tests/YardTransitionTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |

@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useState } from 'react';
 import { get } from '../api';
-import { dateField, duration, number, percent, period } from '../format';
+import { preset, duration, number, percent, period } from '../format';
 import { Metrics, useQuery } from '../shared';
 import { results, type Report, type Result, type Dispatch, type Range } from './types';
 import Breakdown from '../Breakdown';
@@ -9,12 +9,6 @@ import History from './History';
 import { exportActivity } from './csv';
 import '../styles/reports.css';
 
-function preset(days: number) {
-  const date = new Date();
-  const last = dateField(date);
-  date.setDate(date.getDate() - days + 1);
-  return { first: dateField(date), last };
-}
 const colors: Record<Result, string> = {
   delivered: '#0caa87',
   partial: '#ecab32',
@@ -202,7 +196,12 @@ export default function Reports() {
                 : 'Consultando…'}
           </small>
         </div>
-        <Link to="/dashboard.html">Ver painel ao vivo →</Link>
+        <div className="buttons">
+          <Link to={'/custos.html?' + new URLSearchParams({ first: range.first, last: range.last })}>
+            Custos de viagem
+          </Link>
+          <Link to="/dashboard.html">Ver painel ao vivo →</Link>
+        </div>
       </header>
       <form
         className="box"

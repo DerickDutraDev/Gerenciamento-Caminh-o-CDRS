@@ -98,7 +98,11 @@ public class Truck
             if (openTrip.TruckId != Id || openTrip.CompletedAt.HasValue || openTrip.CancelledAt.HasValue)
                 throw new ArgumentException("A viagem deve estar aberta para este caminhão.", nameof(openTrip));
 
-            if (type == MovementType.Exit) openTrip.DriverAtDeparture = Driver?.Name;
+            if (type == MovementType.Exit)
+            {
+                openTrip.DriverAtDeparture = Driver?.Name;
+                openTrip.DepartureOdometerKm = OdometerKm;
+            }
             openTrip.ApplyMovement(type, timestamp);
         }
 

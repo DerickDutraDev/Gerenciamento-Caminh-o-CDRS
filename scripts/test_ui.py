@@ -298,6 +298,48 @@ def check_report(page):
     expect(page.locator("#utilization")).to_have_text("20%")
 
 
+def check_costs(page):
+    page.get_by_role("link", name="Custos de viagem").click()
+    page.locator(".cost-row a").click()
+    page.get_by_role("button", name="Informar quilometragem").click()
+    page.locator("[name=startKm]").fill("12000")
+    page.locator("[name=endKm]").fill("12200")
+    expect(page.locator("dialog [role=status]")).to_contain_text("200 km")
+    submit(page)
+    for kind, receipt, amount in (("Fuel", "Posto 001", "180.15"), ("Toll", "Via 002", "10.25"),
+                                  ("Maintenance", "Oficina 003", "9.60")):
+        page.get_by_role("button", name="Nova despesa").click()
+        page.locator("[name=category]").select_option(kind)
+        page.locator("[name=receipt]").fill(receipt)
+        page.locator("[name=amount]").fill(amount)
+        if kind == "Fuel":
+            page.locator("[name=liters]").fill("40")
+        else:
+            expect(page.locator("[name=liters]")).to_have_count(0)
+        submit(page)
+        expect(page.locator(".cost-list")).to_contain_text(receipt.upper())
+    expect(page.locator(".cost-metrics strong")).to_have_text(["R$ 200,00", "R$ 1,00", "5 km/L", "R$ 200,00"])
+    page.get_by_role("button", name="Nova despesa").click()
+    page.locator("[name=category]").select_option("Toll")
+    page.locator("[name=receipt]").fill("via  002")
+    page.locator("[name=amount]").fill("10.25")
+    page.locator("dialog [type=submit]").click()
+    expect(page.locator("#error")).to_contain_text("Comprovante já lançado")
+    page.locator("#close").click()
+    page.get_by_role("link", name="Custos por período").click()
+    for group in ("Veículos", "Rotas"):
+        page.get_by_role("button", name=group, exact=True).click()
+        expect(page.locator(".cost-row").last).to_contain_text("5 km/L")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Exportar período em CSV").click()
+    with download.value.path().open(encoding="utf-8-sig", newline="") as file:
+        rows = list(csv.DictReader(file, delimiter=";"))
+    assert len(rows) == 1 and rows[0]["Destino"] == "Santos" and rows[0]["Total (R$)"] == "200"
+    page.set_viewport_size({"width": 360, "height": 820})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+
 def check_maintenance(page):
     page.locator('a[href="/manutencao.html"]').click()
     truck = page.locator("#list .line").filter(has_text="ABC1D23")
@@ -357,6 +399,10 @@ def check_roles(page):
     result.click()
     expect(page.locator("#list")).to_contain_text("Ana Lima")
     expect(page.locator("dialog, #create, #list button")).to_have_count(0)
+    page.locator('nav a[href="/custos.html"]').click()
+    page.locator(".cost-row a").click()
+    expect(page.locator(".cost-entry")).to_have_count(3)
+    expect(page.get_by_role("button", name="Nova despesa")).to_have_count(0)
 
 
 def check_restore(browser, project, compose, password):
@@ -373,6 +419,10 @@ def check_restore(browser, project, compose, password):
         truck = page.request.get(url + "/api/trucks/page").json()["items"][0]
         documents = page.request.get(url + f"/api/nfe/truck/{truck['id']}").json()
         assert len(documents) == 3
+        trip = page.request.get(url + f"/api/trucks/{truck['id']}/trips").json()[0]
+        ledger = page.request.get(url + f"/api/costs/{trip['id']}").json()
+        assert len(ledger["expenses"]) == 3 and ledger["totals"]["total"] == 200
+        assert ledger["totals"]["distanceKm"] == 200
         note = next(item for item in documents if item["fileName"] == "nota-2.pdf")
         assert page.request.get(url + note["downloadUrl"]).body() == b"Anexo de teste 2"
         assert "daily-" in restored("exec", "-T", "web", "ls", "/app/backups")
@@ -410,6 +460,7 @@ def main():
         assert page.evaluate("performance.timeOrigin") == start
         round_trip(page, vehicle)
         check_report(page)
+        check_costs(page)
         check_operations(page)
         check_quick_search(page)
         check_maintenance(page)
@@ -418,7 +469,7 @@ def main():
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Frota, viagem, entregas, relatórios, manutenção, auditoria, perfis e restauração validados.")
+        print("Frota, viagem, entregas, custos, relatórios, manutenção, auditoria, perfis e restauração validados.")
 
 
 if __name__ == "__main__":
