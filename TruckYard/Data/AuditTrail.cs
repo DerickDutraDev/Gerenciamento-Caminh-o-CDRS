@@ -65,14 +65,24 @@ internal static class AuditTrail
                     record.Reason = trip.Reason;
                     var fields = Changes(entry, nameof(Trip.Origin), nameof(Trip.Destination), nameof(Trip.DepartedAt),
                         nameof(Trip.CompletedAt), nameof(Trip.CancelledAt), nameof(Trip.ExpectedReturnAt),
-                        nameof(Trip.EstimatedFromHistory), nameof(Trip.DriverAtDeparture));
+                        nameof(Trip.EstimatedFromHistory), nameof(Trip.DriverAtDeparture), nameof(Trip.StartKm), nameof(Trip.EndKm));
                     if (fields.Count == 0) continue;
                     record.Action = entry.State == EntityState.Added ? "Viagem planejada"
                         : fields.ContainsKey(nameof(Trip.CancelledAt)) ? "Viagem cancelada"
                         : fields.ContainsKey(nameof(Trip.CompletedAt)) ? "Viagem concluída"
                         : fields.ContainsKey(nameof(Trip.DepartedAt)) ? "Viagem iniciada"
+                        : fields.ContainsKey(nameof(Trip.EndKm)) ? "Quilometragem registrada"
                         : "Previsão alterada";
                     record.Changes = JsonSerializer.Serialize(fields);
+                    break;
+
+                case TripExpense expense:
+                    record.TripId = expense.TripId;
+                    record.TruckId = entries.Select(e => e.Entity).OfType<Trip>()
+                        .SingleOrDefault(t => t.Id == expense.TripId)?.TruckId;
+                    record.Action = "Despesa registrada";
+                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(TripExpense.Receipt),
+                        nameof(TripExpense.Category), nameof(TripExpense.Amount), nameof(TripExpense.Liters)));
                     break;
 
                 case Movement movement:

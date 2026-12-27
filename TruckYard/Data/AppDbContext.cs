@@ -18,6 +18,7 @@ public class AppDbContext : IdentityUserContext<YardUser>
 
     public DbSet<YardSettings> Settings => Set<YardSettings>();
     public DbSet<YardInterval> Intervals => Set<YardInterval>();
+    public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<Driver> Drivers => Set<Driver>();
     public DbSet<MaintenanceRecord> Maintenance => Set<MaintenanceRecord>();
@@ -85,6 +86,11 @@ public class AppDbContext : IdentityUserContext<YardUser>
             .HasForeignKey(r => r.TruckId).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<MaintenanceRecord>().HasIndex(r => r.TruckId).IsUnique()
             .HasFilter("FinishedAt IS NULL");
+        builder.Entity<TripExpense>().HasIndex(e => e.OperationId).IsUnique();
+        builder.Entity<TripExpense>().HasIndex(e => e.Receipt).IsUnique();
+        builder.Entity<TripExpense>().HasOne<Trip>().WithMany().HasForeignKey(e => e.TripId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Trip>().HasIndex(t => t.DepartedAt);
         builder.Entity<Cargo>().HasIndex(c => c.OperationId).IsUnique();
         builder.Entity<Nfe>().HasIndex(n => n.OperationId).IsUnique();
         builder.Entity<Nfe>().HasIndex(n => n.AccessKey).IsUnique();
