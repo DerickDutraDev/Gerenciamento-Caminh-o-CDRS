@@ -110,6 +110,7 @@ const links = [
   ['motoristas.html', 'person', 'Motoristas'],
   ['manutencao.html', 'wrench', 'Manutenção'],
   ['dashboard.html', 'chart', 'Painel'],
+  ['custos.html', 'cost-icon', 'Custos'],
   ['relatorios.html', 'report', 'Relatórios'],
   ['admin.html', 'users', 'Administração'],
   ['auditoria.html', 'history', 'Auditoria'],

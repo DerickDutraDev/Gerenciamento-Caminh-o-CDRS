@@ -1,0 +1,223 @@
+:where(.view-custos) {
+  .workspace {
+    overflow-wrap: anywhere;
+  }
+  .box {
+    margin-bottom: var(--gap);
+    padding: 20px 22px;
+  }
+  .cost-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .cost-metrics strong {
+    font-weight: 800;
+    font-size: clamp(18px, 1.7vw, 28px);
+    letter-spacing: -0.04em;
+    display: block;
+    margin-block: 4px;
+  }
+  .cost-metrics .box:first-child {
+    color: var(--accent);
+    background: var(--tint);
+    border-color: var(--control);
+  }
+  .cost-dates,
+  .cost-tools,
+  .cost-route,
+  .cost-breakdown .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  .cost-dates {
+    align-items: end;
+  }
+  .cost-dates small {
+    flex: 1 1 250px;
+    max-width: 500px;
+  }
+  .cost-dates input {
+    width: 100%;
+  }
+  .cost-dates label {
+    flex: 0 1 180px;
+  }
+  .cost-route,
+  .cost-breakdown .buttons {
+    justify-content: space-between;
+  }
+  .cost-route small,
+  .cost-row small,
+  .cost-entry small {
+    display: block;
+    margin-top: 4px;
+  }
+  .cost-route p {
+    margin-top: 6px;
+  }
+  .cost-bar {
+    display: flex;
+    border-radius: 10px;
+    height: 10px;
+    overflow: hidden;
+    margin-top: 18px;
+  }
+  .cost-legend {
+    display: flex;
+    gap: 10px 24px;
+    flex-wrap: wrap;
+    margin: 16px 0;
+  }
+  .cost-legend span::before {
+    display: inline-block;
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+  .cost-legend b {
+    margin-left: 4px;
+  }
+  .cost-bar span:first-child,
+  .cost-legend span:first-child::before {
+    background: #377ad9;
+  }
+  .cost-bar span:nth-child(2),
+  .cost-legend span:nth-child(2)::before {
+    background: #e29c19;
+  }
+  .cost-bar span:last-child,
+  .cost-legend span:last-child::before {
+    background: #18a88b;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 700;
+  }
+  details p {
+    color: var(--muted);
+    margin-top: 8px;
+    max-width: 92ch;
+  }
+  .cost-list {
+    padding: 0;
+  }
+  .cost-list h2,
+  .cost-tools {
+    padding: 18px 22px;
+  }
+  .cost-tools .buttons {
+    margin-right: auto;
+    gap: 6px;
+  }
+  .cost-tools [aria-pressed='true'] {
+    background: var(--tint);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .cost-entry,
+  .cost-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 1.65fr repeat(4, minmax(0, 1fr));
+    padding: 15px 22px;
+    border-top: 1px solid var(--line);
+    gap: 12px;
+  }
+  .cost-entry {
+    grid-template-columns: 1fr 1.5fr auto;
+  }
+  .cost-head > span:first-child {
+    text-align: left;
+  }
+  .cost-row > span {
+    text-align: right;
+  }
+  .cost-row > span:last-child {
+    font-weight: 800;
+  }
+  .cost-row:hover,
+  .cost-head {
+    background: var(--subtle);
+  }
+  .cost-head {
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-weight: 750;
+  }
+  [data-view='trips'] .cost-row {
+    grid-template-columns: 2.3fr 1fr 1fr 1fr;
+  }
+  @media (min-width: 801px) {
+    .cost-row span small {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @media (max-width: 1100px) {
+    .cost-metrics .box {
+      padding: 16px 12px;
+    }
+  }
+  @media (max-width: 800px) {
+    .cost-metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: var(--gap);
+    }
+    .cost-metrics .box {
+      margin-bottom: 0;
+    }
+    .cost-entry,
+    .cost-row,
+    [data-view='trips'] .cost-row {
+      grid-template-columns: 1fr 1fr;
+      padding: 14px;
+    }
+    .cost-table .cost-head {
+      display: none;
+    }
+    .cost-row > div,
+    .cost-entry > div:first-child {
+      grid-column: 1/-1;
+    }
+    .cost-row > span {
+      text-align: left;
+    }
+    .cost-entry b {
+      text-align: right;
+    }
+    .cost-list h2,
+    .cost-tools,
+    .cost-dates,
+    .cost-breakdown,
+    .cost-route {
+      padding: 15px;
+    }
+    .cost-tools button {
+      font-size: 13px;
+      padding: 8px 10px;
+    }
+    .cost-dates label {
+      flex: 1 1 130px;
+    }
+    .cost-dates button,
+    .cost-tools .search,
+    .cost-tools button {
+      flex: auto;
+    }
+    .cost-tools .buttons {
+      width: 100%;
+    }
+  }
+}

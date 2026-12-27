@@ -329,3 +329,5 @@ dialog form > button { margin-top: 6px; }
 .fleet-pager {display:flex; align-items:center; justify-content:center; gap:12px; padding:10px; flex-wrap:wrap; border-top:1px solid var(--line);}
 .fleet-pager span {font-size:13px; font-weight:650; color:var(--muted);}
 .fleet-pager button {min-height:38px; padding:6px 10px; font-size:13px;}
+
+.icon.cost-icon::before {content:"$"; font:800 16px/1 Manrope, sans-serif; text-align:center; width:18px;}

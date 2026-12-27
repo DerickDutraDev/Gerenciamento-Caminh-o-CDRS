@@ -1,4 +1,8 @@
 export const names: Record<string, string> = {
+  Category: 'Categoria',
+  Receipt: 'Comprovante',
+  Amount: 'Valor (R$)',
+  Liters: 'Litros',
   Plate: 'Placa',
   Model: 'Modelo',
   DriverName: 'Motorista',

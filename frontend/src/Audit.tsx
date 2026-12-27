@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router';
 import { useEffect, useState } from 'react';
 import { get } from './api';
+import { categories, money, type Category } from './costs/model';
 import { names } from './auditFields';
 import { statuses, type Status } from './model';
 import { asDate, period } from './format';
@@ -32,6 +33,8 @@ const dateTime = (value: string) =>
 function format(field: string, value: Value) {
   if (value == null || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
+  if (field === 'Category') return categories[value as Category] || value;
+  if (field === 'Amount') return money(Number(value));
   if (field === 'Status') return statuses[value as Status] || value;
   if (field === 'LicenseExpiresOn') return String(value).split('-').reverse().join('/');
   if (field.endsWith('At') || field === 'Timestamp') return dateTime(String(value));
