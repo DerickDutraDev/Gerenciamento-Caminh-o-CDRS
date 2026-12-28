@@ -164,7 +164,7 @@ export function Navigation() {
       </Link>
       <div className="site">
         <i aria-hidden="true" className="icon building" />
-        <strong>{yard}</strong>
+        <strong title={yard}>{yard}</strong>
       </div>
       <QuickSearch />
       <div id="navigation" className="navlinks" data-expanded={expanded}>
@@ -185,7 +185,7 @@ export function Navigation() {
         <div className="identity">
           <b>{username.slice(0, 2).toUpperCase()}</b>
           <div>
-            <span>{username}</span>
+            <span title={username}>{username}</span>
             <small>{role}</small>
           </div>
         </div>
