@@ -131,9 +131,16 @@ public class AuditTests : ApiTest
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
         var url = "/api/admin/users/" + id;
         (await client.PutAsJsonAsync(url, new { role = Roles.Manager, active = true })).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync(url + "/password", new { password = password + "1" })).EnsureSuccessStatusCode();
+        var issued = await client.PostAsJsonAsync(url + "/recovery", new { currentPassword = password });
+        var code = (await issued.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+        using var guest = NewClient();
+        await Session(guest);
+        (await guest.PostAsJsonAsync("/api/session/recover",
+            new { user.username, code, newPassword = password + "1" })).EnsureSuccessStatusCode();
         var records = await Audit();
-        Assert.Contains(records, item => Action(item) == "Senha atualizada");
+        Assert.Contains(records, item => Action(item) == "Código de recuperação emitido");
+        Assert.Contains(records, item => Action(item) == "Senha recuperada");
+        Assert.DoesNotContain(code, JsonSerializer.Serialize(records));
         Assert.Contains(records, item => Action(item) == "Acesso alterado");
         var text = JsonSerializer.Serialize(records);
         Assert.DoesNotContain(password, text);

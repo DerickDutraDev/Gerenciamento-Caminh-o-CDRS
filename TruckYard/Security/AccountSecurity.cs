@@ -31,6 +31,8 @@ public static class AccountSecurity
 
     public static void AddYardSecurity(this IServiceCollection services)
     {
+        services.AddSingleton<BrowserSessions>();
+        services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromMinutes(15));
         services.AddIdentityCore<YardUser>(options =>
         {
             options.Password.RequiredLength = 12;
@@ -53,11 +55,25 @@ public static class AccountSecurity
             options.AccessDeniedPath = "/dashboard.html";
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
             options.SlidingExpiration = false;
+            options.Events.OnSigningIn = context =>
+            {
+                context.HttpContext.RequestServices.GetRequiredService<BrowserSessions>().Start(context);
+                return Task.CompletedTask;
+            };
+            options.Events.OnSigningOut = context =>
+            {
+                var principal = context.HttpContext.User;
+                if (principal.FindFirstValue(ClaimTypes.NameIdentifier) is string userId)
+                    context.HttpContext.RequestServices.GetRequiredService<BrowserSessions>()
+                        .End(userId, BrowserSessions.Current(principal));
+                return Task.CompletedTask;
+            };
             options.Events.OnValidatePrincipal = async context =>
             {
                 var manager = context.HttpContext.RequestServices.GetRequiredService<SignInManager<YardUser>>();
                 var user = await manager.ValidateSecurityStampAsync(context.Principal);
-                if (user is not { Active: true } || !context.Principal!.IsInRole(user.Role))
+                var sessions = context.HttpContext.RequestServices.GetRequiredService<BrowserSessions>();
+                if (user is not { Active: true } || !context.Principal!.IsInRole(user.Role) || !sessions.Active(context.Principal))
                 {
                     context.RejectPrincipal();
                     await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);

@@ -1,8 +1,22 @@
 using Microsoft.AspNetCore.SignalR;
+using TruckYard.Security;
 
 namespace TruckYard.Api;
 
-public sealed class YardHub : Hub { }
+public sealed class YardHub(BrowserSessions sessions) : Hub
+{
+    public override Task OnConnectedAsync()
+    {
+        sessions.Connect(Context);
+        return base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        sessions.Disconnect(Context);
+        return base.OnDisconnectedAsync(exception);
+    }
+}
 
 public sealed partial class YardChanges(RequestDelegate next, IHubContext<YardHub> hub, ILogger<YardChanges> log)
 {

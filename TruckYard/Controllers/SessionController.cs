@@ -12,7 +12,7 @@ namespace TruckYard.Controllers;
 [ApiController]
 [Route("api/session")]
 public class SessionController(AppDbContext db, UserManager<YardUser> users, SignInManager<YardUser> signIn,
-    FirstAccess firstAccess, IAntiforgery antiforgery) : ControllerBase
+    FirstAccess firstAccess, IAntiforgery antiforgery, BrowserSessions sessions, AccountRecovery recovery) : ControllerBase
 {
     public record Credentials(string Username, string Password);
     public record Setup(string Code, string Username, string Password);
@@ -64,6 +64,30 @@ public class SessionController(AppDbContext db, UserManager<YardUser> users, Sig
         return Unauthorized("Verifique usuário e senha ou tente novamente mais tarde.");
     }
 
+    public record RecoveryRequest(string Username, string Code, string NewPassword);
+
+    [AllowAnonymous]
+    [HttpPost("recover")]
+    public async Task<IActionResult> Recover(RecoveryRequest request)
+    {
+        if (User.Identity?.IsAuthenticated == true) return Conflict("Saia da conta antes de usar o código.");
+        if (request.Code.Length > 2048 || request.Username.Length > 256 ||
+            !await recovery.Redeem(request.Username, request.Code, request.NewPassword))
+            return BadRequest("Confira o usuário, o código de recuperação e os requisitos da senha.");
+        return NoContent();
+    }
+
+    [HttpGet("devices")]
+    public IActionResult Devices() => Ok(sessions.List(users.GetUserId(User)!, BrowserSessions.Current(User)));
+
+    [HttpDelete("devices/{id:guid}")]
+    public IActionResult Revoke(Guid id)
+    {
+        if (BrowserSessions.Current(User) == id) return Conflict("Use Sair para encerrar a sessão atual.");
+        sessions.End(users.GetUserId(User)!, id);
+        return NoContent();
+    }
+
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {
@@ -76,9 +100,11 @@ public class SessionController(AppDbContext db, UserManager<YardUser> users, Sig
     {
         var user = await users.GetUserAsync(User);
         if (user == null) return Unauthorized();
+        if (request.CurrentPassword == request.NewPassword) return BadRequest("Escolha uma senha diferente da atual.");
         var result = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded) return BadRequest(AccountSecurity.Describe(result));
-        await signIn.RefreshSignInAsync(user);
+        sessions.EndAll(user.Id);
+        await signIn.SignInAsync(user, isPersistent: false);
         return NoContent();
     }
 }

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Data.Sqlite;
-using TruckYard.Dtos;
 using TruckYard.Services;
 
 namespace TruckYard.Tests;
@@ -23,7 +22,7 @@ public class BackupTests : ApiTest
         var url = $"/api/nfe/upload/{truck}?expectedTripId=0&operationId={Guid.NewGuid()}";
         using var upload = await client.PostAsync(url, form);
         upload.EnsureSuccessStatusCode();
-        return (await upload.Content.ReadFromJsonAsync<NfeDto>())!.FilePath;
+        return Path.GetFileName(Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "uploads"))));
     }
 
     [Fact]
@@ -78,6 +77,21 @@ public class BackupTests : ApiTest
         Assert.False(Directory.Exists(oldest));
         Assert.True(Directory.Exists(manual));
         Assert.Equal(7, Directory.GetDirectories(Archives, "daily-*").Length);
+    }
+
+    [Fact]
+    public void DailyStatusReflectsIntegrityOfAnExistingCopyOnStartup()
+    {
+        var now = DateTime.UtcNow;
+        var store = Source;
+        store.CheckDaily(now);
+        Assert.Equal("verified", store.State.Status);
+        var path = Assert.Single(Directory.GetDirectories(Archives));
+        Assert.Empty(BackupStore.Verify(path));
+        File.WriteAllText(Path.Combine(path, "truckyard.db"), "Conteúdo alterado");
+        var restarted = Source;
+        Assert.Throws<InvalidDataException>(() => restarted.CheckDaily(now));
+        Assert.Equal("failed", restarted.State.Status);
     }
 
     [Fact]

@@ -16,8 +16,10 @@ if (args is ["healthcheck"])
     return;
 }
 
-var maintenance = args is ["backup", ..] or ["restore", ..];
-var builder = WebApplication.CreateBuilder(maintenance ? [] : args);
+var maintenance = args is ["backup", ..] or ["restore", ..] or ["verify", ..];
+var recovery = args is ["recovery", ..];
+var builder = WebApplication.CreateBuilder(maintenance || recovery ? [] : args);
+if (recovery) builder.Logging.ClearProviders();
 if (maintenance || !string.IsNullOrWhiteSpace(builder.Configuration["BackupDirectory"]))
 {
     var store = BackupStore.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
@@ -27,7 +29,9 @@ if (maintenance || !string.IsNullOrWhiteSpace(builder.Configuration["BackupDirec
         {
             if (args is ["backup"]) Console.WriteLine(store.Create(daily: false, DateTime.UtcNow));
             else if (args is ["restore", var path]) store.Restore(path);
-            else throw new ArgumentException("Use backup ou restore <diretório>.");
+            else if (args is ["verify", var directory])
+                Console.WriteLine($"Backup verificado. Anexos: {BackupStore.Verify(directory).Count}.");
+            else throw new ArgumentException("Use backup, verify <diretório> ou restore <diretório>.");
         }
         catch (Exception error)
         {
@@ -62,6 +66,7 @@ builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "data", "keys")));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddYardSecurity();
+builder.Services.AddScoped<AccountRecovery>();
 builder.Services.AddRequestLimits();
 builder.Services.AddScoped<FleetQuery>();
 builder.Services.AddScoped<OperationsQuery>();
@@ -81,6 +86,23 @@ builder.Services.AddSingleton<FirstAccess>();
 
 var app = builder.Build();
 
+if (recovery)
+{
+    using var recoveryScope = app.Services.CreateScope();
+    var services = recoveryScope.ServiceProvider;
+    var users = services.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<YardUser>>();
+    var user = args.Length == 2 ? await users.FindByNameAsync(args[1]) : null;
+    if (user is { Role: Roles.Admin, Active: true } &&
+        await services.GetRequiredService<AccountRecovery>().Issue(user, null) is string code)
+        Console.WriteLine(code);
+    else
+    {
+        Console.Error.WriteLine("Use recovery <usuário de administrador ativo>.");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -88,6 +110,13 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<FirstAccess>().Prepare(!db.Users.Any());
 }
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers.XFrameOptions = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    await next();
+});
 app.UseHttpsRedirection();
 var ui = Path.Combine(app.Environment.ContentRootPath, "Pages", "ui");
 var assets = Path.Combine(ui, "assets");

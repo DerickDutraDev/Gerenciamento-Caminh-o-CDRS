@@ -55,7 +55,7 @@ public class AccessTests : ApiTest
         Assert.Equal(HttpStatusCode.Forbidden, (await http.DeleteAsync("/api/trucks/1")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/admin/settings", new { name = "Teste" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/admin/users/1", new { role = Roles.Admin, active = true })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/admin/users/1/password", new { password })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/admin/users/1/recovery", new { currentPassword = password })).StatusCode);
         var restricted = new { plate = "DEF1234", status = "Available", capacityKg = 500 };
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/trucks", restricted)).StatusCode);
         var truck = new { plate = "ABC1234", status = "Available" };
@@ -153,8 +153,15 @@ public class AccessTests : ApiTest
         await Login(http, "operador");
 
         var newPassword = password + "Nova";
-        using var reset = await client.PostAsJsonAsync($"/api/admin/users/{id}/password", new { password = newPassword });
+        using var issue = await client.PostAsJsonAsync($"/api/admin/users/{id}/recovery", new { currentPassword = password });
+        issue.EnsureSuccessStatusCode();
+        var code = (await issue.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+        using var guest = NewClient();
+        await Session(guest);
+        var request = new { username = "operador", code, newPassword };
+        using var reset = await guest.PostAsJsonAsync("/api/session/recover", request);
         reset.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await guest.PostAsJsonAsync("/api/session/recover", request)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/dashboard")).StatusCode);
         await Session(http);
         using var rejected = await http.PostAsJsonAsync("/api/session/login", new { username = "operador", password });

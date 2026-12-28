@@ -29,10 +29,12 @@ public static class RequestLimits
         if (!request.Path.StartsWithSegments("/api")) return RateLimitPartition.GetNoLimiter("other");
 
         var ip = context.Connection.RemoteIpAddress?.ToString() ?? "local";
-        if (request.RouteValues["controller"] is "Session" && request.RouteValues["action"] is "Login" or "CreateAdmin")
+        if (request.RouteValues["controller"] is "Session" && request.RouteValues["action"] is "Login" or "CreateAdmin" or "Recover")
             return Window("access:" + ip, 12);
 
         var user = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (request.RouteValues["action"] is "ChangePassword" or "IssueRecovery")
+            return Window("credentials:" + (user ?? ip), 5);
         var key = user == null ? "ip:" + ip : "user:" + user;
         return HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)
             ? Window("read:" + key, 300)

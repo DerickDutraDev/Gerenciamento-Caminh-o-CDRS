@@ -16,6 +16,21 @@ public class DocumentApiTests : ApiTest
     }
 
     [Fact]
+    public async Task DownloadRefusesChangedAndMissingContents()
+    {
+        var truck = await RegisterVehicle("ABC1234");
+        using var upload = await Upload(truck, 0, "Nota original");
+        var id = (await upload.Content.ReadFromJsonAsync<NfeDto>())!.Id;
+        var path = Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "uploads")));
+        await File.WriteAllTextAsync(path, "Conteúdo alterado");
+        using var response = await client.GetAsync("/api/nfe/download/" + id);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.DoesNotContain("Conteúdo alterado", await response.Content.ReadAsStringAsync());
+        File.Delete(path);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync("/api/nfe/download/" + id)).StatusCode);
+    }
+
+    [Fact]
     public async Task DocumentStaysWithTheTripAfterReturn()
     {
         var id = await RegisterVehicle("ABC-1234", await AddDriver());
@@ -27,7 +42,9 @@ public class DocumentApiTests : ApiTest
         Assert.NotNull(note);
 
         using var guest = NewClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/uploads/" + note.FilePath)).StatusCode);
+        var storedName = Path.GetFileName(Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "uploads"))));
+        Assert.DoesNotContain(storedName, await uploaded.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/uploads/" + storedName)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync("/api/nfe/download/" + note.Id)).StatusCode);
 
         using var exit = await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id });

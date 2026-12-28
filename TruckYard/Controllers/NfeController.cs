@@ -10,7 +10,7 @@ namespace TruckYard.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class NfeController(AppDbContext db, IWebHostEnvironment environment, DocumentService documents) : ControllerBase
+public class NfeController(AppDbContext db, DocumentService documents) : ControllerBase
 {
     [Authorize(Policy = "Operate")]
     [HttpPost("upload/{truckId}")]
@@ -21,7 +21,7 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment, Doc
         {
             AccessKey = nfe.AccessKey, Recipient = nfe.Recipient, CargoId = nfe.CargoId,
             Id = nfe.Id, TripId = nfe.TripId, UploadDate = nfe.UploadDate,
-            FileName = nfe.FileName, FilePath = nfe.FilePath, TruckId = nfe.TruckId
+            FileName = nfe.FileName, TruckId = nfe.TruckId
         }));
 
     [HttpGet("truck/{truckId}")]
@@ -39,9 +39,8 @@ public class NfeController(AppDbContext db, IWebHostEnvironment environment, Doc
         var nfe = await db.Nfes.FindAsync(id);
         if (nfe == null) return NotFound();
 
-        var fullPath = Path.Combine(environment.ContentRootPath, "uploads", nfe.FilePath);
-
-        var fileBytes = await System.IO.File.ReadAllBytesAsync(fullPath);
+        var fileBytes = await documents.Read(nfe, HttpContext.RequestAborted);
+        if (fileBytes == null) return Conflict("Anexo indisponível. Peça ao administrador que confira a cópia de segurança.");
         return File(fileBytes, "application/octet-stream", nfe.FileName);
     }
 }

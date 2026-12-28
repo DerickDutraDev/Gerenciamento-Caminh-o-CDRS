@@ -88,6 +88,25 @@ public sealed class DocumentService(AppDbContext db, IWebHostEnvironment environ
         }
     }
 
+    public async Task<byte[]?> Read(Nfe note, CancellationToken token)
+    {
+        try
+        {
+            var path = StoredFile.Resolve(folder, note.FilePath);
+            await using var file = File.OpenRead(path);
+            if (file.Length is <= 0 or > MaxBytes) return null;
+            var bytes = new byte[file.Length];
+            await file.ReadExactlyAsync(bytes, token);
+            if (note.ContentHash != null && Convert.ToHexString(SHA256.HashData(bytes)) != note.ContentHash)
+                return null;
+            return bytes;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private static bool LooksLikeXml(Stream stream)
     {
         using var reader = new StreamReader(stream, leaveOpen: true);
@@ -101,7 +120,7 @@ public sealed class DocumentService(AppDbContext db, IWebHostEnvironment environ
         var names = await db.Nfes.Where(n => n.ContentHash == null).Select(n => n.FilePath).ToListAsync();
         foreach (var name in names)
         {
-            var path = Path.Combine(folder, name);
+            var path = StoredFile.Resolve(folder, name);
             if (!File.Exists(path)) continue;
             await using var stream = File.OpenRead(path);
             if (Convert.ToHexString(await SHA256.HashDataAsync(stream)) == hash) return true;

@@ -42,7 +42,7 @@ public sealed class BackupStore(string database, string uploads, string root)
             foreach (var (file, expected) in files)
             {
                 var path = Path.Combine(folder, file);
-                File.Copy(Path.Combine(uploads, file), path);
+                File.Copy(StoredFile.Resolve(uploads, file), path);
                 var hash = Hash(path);
                 if (expected != null && hash != expected)
                     throw new InvalidDataException("Conteúdo do anexo divergente.");
@@ -66,23 +66,48 @@ public sealed class BackupStore(string database, string uploads, string root)
             Directory.Exists(uploads) && Directory.EnumerateFileSystemEntries(uploads).Any())
             throw new InvalidOperationException("Restaure apenas em volumes de dados e anexos vazios.");
 
+        var files = Verify(source);
+        Directory.CreateDirectory(parent);
+        Directory.CreateDirectory(uploads);
+        foreach (var file in files)
+            File.Copy(Path.Combine(source, "uploads", file), Path.Combine(uploads, file));
+        File.Copy(Path.Combine(source, DatabaseFile), database);
+    }
+
+    public static List<string> Verify(string source)
+    {
         var hashes = JsonSerializer.Deserialize<Dictionary<string, string>>(
-            File.ReadAllText(Path.Combine(source, Manifest))) ?? throw new InvalidDataException("Manifesto inválido.");
-        var copy = Path.Combine(source, DatabaseFile);
+            File.ReadAllText(StoredFile.Resolve(source, Manifest))) ?? throw new InvalidDataException("Manifesto inválido.");
+        var copy = StoredFile.Resolve(source, DatabaseFile);
         Check(copy, hashes.GetValueOrDefault(DatabaseFile));
         var files = ReadFiles(copy);
         foreach (var (file, expected) in files)
         {
             var hash = hashes.GetValueOrDefault("uploads/" + file);
             if (expected != null && hash != expected) throw new InvalidDataException("Anexo divergente.");
-            Check(Path.Combine(source, "uploads", file), hash);
+            Check(StoredFile.Resolve(Path.Combine(source, "uploads"), file), hash);
         }
 
-        Directory.CreateDirectory(parent);
-        Directory.CreateDirectory(uploads);
-        foreach (var (file, _) in files)
-            File.Copy(Path.Combine(source, "uploads", file), Path.Combine(uploads, file));
-        File.Copy(copy, database);
+        return files.Select(item => item.File).ToList();
+    }
+
+    public BackupState State { get; private set; } = new("pending", null);
+
+    public void CheckDaily(DateTime now)
+    {
+        try
+        {
+            var folder = Create(true, now) ?? Path.Combine(root, "daily-" + now.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+            if (!File.Exists(Path.Combine(folder, Manifest))) return;
+            if (State.VerifiedAt?.Date == now.Date && State.Status == "verified") return;
+            Verify(folder);
+            State = new("verified", now);
+        }
+        catch
+        {
+            State = new("failed", State.VerifiedAt);
+            throw;
+        }
     }
 
     private static SqliteConnection Connect(string path, SqliteOpenMode mode)
@@ -142,3 +167,5 @@ public sealed class BackupStore(string database, string uploads, string root)
         foreach (var folder in older) folder.Delete(recursive: true);
     }
 }
+
+public sealed record BackupState(string Status, DateTime? VerifiedAt);
