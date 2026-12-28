@@ -407,6 +407,36 @@ def check_maintenance(page):
     page.locator("#close").click()
 
 
+def check_insights(page):
+    page.locator('nav a[href="/analises.html"]').click()
+    expect(page.locator(".analysis-row")).to_contain_text("Santos")
+    expect(page.locator(".analysis-row")).to_contain_text("Histórico insuficiente")
+    page.locator(".analysis-cards button").filter(has_text="Caminhões").click()
+    expect(page.locator(".analysis-row")).to_contain_text("-R$ 40,40")
+    page.locator(".analysis-cards button").filter(has_text="Motoristas").click()
+    expect(page.locator(".analysis-row")).to_contain_text("Ana Lima")
+    expect(page.locator(".analysis-row")).to_contain_text("200 km")
+    page.locator(".analysis-cards button").filter(has_text="Desvios").click()
+    expect(page.locator(".analysis-list")).to_contain_text("Nenhum desvio")
+    page.locator("[name=routeTrip]").select_option(index=1)
+    page.locator("[name=weightKg]").fill("100.01")
+    page.get_by_role("button", name="Buscar caminhões").click()
+    expect(page.locator(".candidates")).to_contain_text("Nenhum caminhão atende")
+    page.locator("[name=weightKg]").fill("100")
+    expect(page.locator(".candidates")).to_have_count(0)
+    page.get_by_role("button", name="Buscar caminhões").click()
+    expect(page.locator(".candidate")).to_contain_text("ABC1D23")
+    expect(page.locator(".candidate")).to_contain_text("1 viagem na rota")
+    with page.expect_response(lambda response: "/api/insights/suggestions?" in response.url):
+        page.get_by_role("button", name="Buscar caminhões").click()
+    expect(page.locator(".candidate")).to_contain_text("ABC1D23")
+    page.set_viewport_size({"width": 360, "height": 820})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_role("link", name="Conferir no pátio").click()
+    expect(page.locator("#yard-list")).to_contain_text("ABC1D23")
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+
 def check_roles(page):
     page.locator('a[href="/admin.html"]').click()
     expect(page.locator("#performance")).to_contain_text("Tempo médio")
@@ -453,6 +483,11 @@ def check_roles(page):
     expect(page.locator(".cost-entry")).to_have_count(3)
     expect(page.locator(".expense-value button, .billing button")).to_have_count(0)
     expect(page.locator(".payment-line")).to_have_count(2)
+    page.locator('nav a[href="/analises.html"]').click()
+    page.locator("[name=weightKg]").fill("50")
+    page.get_by_role("button", name="Buscar caminhões").click()
+    expect(page.locator(".candidate")).to_contain_text("ABC1D23")
+    expect(page.locator(".candidate a")).to_have_count(0)
     expect(page.get_by_role("button", name="Nova despesa")).to_have_count(0)
 
 
@@ -518,12 +553,13 @@ def main():
         check_operations(page)
         check_quick_search(page)
         check_maintenance(page)
+        check_insights(page)
         check_roles(page)
         check_restore(browser, project, compose, password)
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Frota, viagem, entregas, custos, fretes, recebimentos, estornos, relatórios, manutenção, auditoria, perfis e restauração validados.")
+        print("Frota, viagem, entregas, custos, fretes, recebimentos, estornos, análises, relatórios, manutenção, auditoria, perfis e restauração validados.")
 
 
 if __name__ == "__main__":
