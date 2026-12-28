@@ -136,7 +136,10 @@ function ReportPage({ first, last }: { first: string; last: string }) {
           <h1>Custos de viagem</h1>
           <Refresh updated={updated} refresh={refresh} />
         </div>
-        <Link to="/relatorios.html">Relatório da operação →</Link>
+        <div className="buttons">
+          <Link to="/relatorios.html">Relatório da operação →</Link>
+          <Link to="/financeiro.html">Financeiro →</Link>
+        </div>
       </header>
       <form
         className="box cost-dates"
@@ -177,9 +180,9 @@ export default function Costs() {
   const first = params.get('first') || defaults.first;
   const last = params.get('last') || defaults.last;
   const id = Number(params.get('trip'));
-  return id ? (
-    <TripLedger id={id} back={'/custos.html?' + new URLSearchParams({ first, last })} />
-  ) : (
-    <ReportPage first={first} last={last} />
-  );
+  const finance = params.get('finance');
+  const back = finance
+    ? '/financeiro.html?' + finance
+    : '/custos.html?' + new URLSearchParams({ first, last });
+  return id ? <TripLedger id={id} back={back} /> : <ReportPage first={first} last={last} />;
 }

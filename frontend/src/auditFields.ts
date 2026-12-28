@@ -1,6 +1,11 @@
 export const names: Record<string, string> = {
   Category: 'Categoria',
   Receipt: 'Comprovante',
+  Customer: 'Cliente',
+  DueDate: 'Vencimento',
+  Reference: 'Referência',
+  ExpenseId: 'Despesa',
+  ReversedAt: 'Data do estorno',
   Amount: 'Valor (R$)',
   Liters: 'Litros',
   Plate: 'Placa',

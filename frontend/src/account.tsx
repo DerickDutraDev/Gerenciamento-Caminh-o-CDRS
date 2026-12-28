@@ -111,6 +111,7 @@ const links = [
   ['manutencao.html', 'wrench', 'Manutenção'],
   ['dashboard.html', 'chart', 'Painel'],
   ['custos.html', 'cost-icon', 'Custos'],
+  ['financeiro.html', 'finance-icon', 'Financeiro'],
   ['relatorios.html', 'report', 'Relatórios'],
   ['admin.html', 'users', 'Administração'],
   ['auditoria.html', 'history', 'Auditoria'],

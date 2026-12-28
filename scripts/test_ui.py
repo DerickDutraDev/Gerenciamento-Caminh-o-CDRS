@@ -340,6 +340,55 @@ def check_costs(page):
     page.set_viewport_size({"width": 1280, "height": 800})
 
 
+def check_finance(page):
+    page.locator('nav a[href="/financeiro.html"]').click()
+    expect(page.locator(".finance-table .finance-row:not(.finance-head)")).to_have_count(12)
+    page.get_by_role("button", name="Sem frete", exact=True).click()
+    page.locator(".trip-line a").click()
+    page.get_by_role("button", name="Registrar frete").click()
+    page.locator("[name=customer]").fill("Mercado Central")
+    page.locator("[name=dueDate]").fill(str(date.today() + timedelta(days=3)))
+    page.locator("[name=amount]").fill("150")
+    submit(page)
+    expect(page.locator(".billing")).to_contain_text("Prejuízo")
+    for reference, amount in (("PIX 01", "50"), ("PIX 02", "100")):
+        page.get_by_role("button", name="Registrar recebimento").click()
+        page.locator("[name=reference]").fill(reference)
+        page.locator("[name=amount]").fill(amount)
+        submit(page)
+        expect(page.locator(".billing")).to_contain_text(reference)
+        if reference == "PIX 01":
+            page.locator('nav a[href="/financeiro.html"]').click()
+            page.get_by_role("link", name="1 viagem com prejuízo").click()
+            expect(page.locator(".trip-line")).to_contain_text("-R$ 50,00")
+            page.get_by_role("link", name="Contas a receber").click()
+            expect(page.locator(".receivables .trip-line")).to_contain_text("R$ 100,00")
+            with page.expect_download() as download:
+                page.get_by_role("button", name="Exportar em CSV").click()
+            with download.value.path().open(encoding="utf-8-sig", newline="") as file:
+                rows = list(csv.DictReader(file, delimiter=";"))
+            assert len(rows) == 1 and rows[0]["Cliente"] == "Mercado Central" and rows[0]["Em aberto (R$)"] == "100"
+            page.set_viewport_size({"width": 360, "height": 820})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.locator(".trip-line a").click()
+            expect(page.locator(".billing")).to_contain_text("Parcial")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.set_viewport_size({"width": 1280, "height": 800})
+    expect(page.locator(".billing")).to_contain_text("Quitado")
+    expect(page.get_by_role("button", name="Registrar recebimento")).to_have_count(0)
+    page.get_by_role("button", name="Estornar OFICINA 003").click()
+    page.locator("[name=reason]").fill("Lançamento incorreto")
+    submit(page)
+    expect(page.locator(".reversed")).to_contain_text("Lançamento incorreto")
+    expect(page.locator(".billing")).to_contain_text("-R$ 40,40")
+    page.get_by_role("link", name="← Financeiro").click()
+    expect(page.locator(".receivables")).to_contain_text("Nenhuma conta em aberto")
+    page.get_by_role("link", name="← Financeiro").click()
+    for group in ("Veículos", "Rotas"):
+        page.get_by_role("button", name=group, exact=True).click()
+        expect(page.locator(".finance-table")).to_contain_text("-R$ 40,40")
+
+
 def check_maintenance(page):
     page.locator('a[href="/manutencao.html"]').click()
     truck = page.locator("#list .line").filter(has_text="ABC1D23")
@@ -402,6 +451,8 @@ def check_roles(page):
     page.locator('nav a[href="/custos.html"]').click()
     page.locator(".cost-row a").click()
     expect(page.locator(".cost-entry")).to_have_count(3)
+    expect(page.locator(".expense-value button, .billing button")).to_have_count(0)
+    expect(page.locator(".payment-line")).to_have_count(2)
     expect(page.get_by_role("button", name="Nova despesa")).to_have_count(0)
 
 
@@ -421,7 +472,9 @@ def check_restore(browser, project, compose, password):
         assert len(documents) == 3
         trip = page.request.get(url + f"/api/trucks/{truck['id']}/trips").json()[0]
         ledger = page.request.get(url + f"/api/costs/{trip['id']}").json()
-        assert len(ledger["expenses"]) == 3 and ledger["totals"]["total"] == 200
+        assert len(ledger["expenses"]) == 3 and ledger["totals"]["total"] == 190.40
+        assert ledger["balance"]["profit"] == -40.40 and ledger["balance"]["outstanding"] == 0
+        assert len(ledger["payments"]) == 2
         assert ledger["totals"]["distanceKm"] == 200
         note = next(item for item in documents if item["fileName"] == "nota-2.pdf")
         assert page.request.get(url + note["downloadUrl"]).body() == b"Anexo de teste 2"
@@ -461,6 +514,7 @@ def main():
         round_trip(page, vehicle)
         check_report(page)
         check_costs(page)
+        check_finance(page)
         check_operations(page)
         check_quick_search(page)
         check_maintenance(page)
@@ -469,7 +523,7 @@ def main():
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Frota, viagem, entregas, custos, relatórios, manutenção, auditoria, perfis e restauração validados.")
+        print("Frota, viagem, entregas, custos, fretes, recebimentos, estornos, relatórios, manutenção, auditoria, perfis e restauração validados.")
 
 
 if __name__ == "__main__":
