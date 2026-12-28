@@ -34,9 +34,9 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 
 | Perfil | Permissões |
 | --- | --- |
-| Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos, os custos e os relatórios. |
-| Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas, notas e despesas. |
-| Administrador | Também define a capacidade dos caminhões, remove veículos sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários e consulta a auditoria. |
+| Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos, os custos, o financeiro e os relatórios. |
+| Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas, notas, despesas, fretes e recebimentos. |
+| Administrador | Também define a capacidade dos caminhões, remove veículos sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários, estorna despesas e consulta a auditoria. |
 
 Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
 
@@ -191,9 +191,9 @@ Abra **Custos** e selecione uma placa ou use **Custos e quilometragem** na viage
 ### Lançamentos e quilometragem
 
 - Após a saída, o operador ou administrador pode informar abastecimento, pedágio e manutenção atribuídos à viagem. O valor é o total pago em reais, de R$ 0,01 a R$ 1.000.000,00. Apenas o abastecimento exige litros, de 0,001 a 10.000, com até três casas decimais. Ordens de manutenção não geram cobranças automáticas.
-- Informe o emissor e o número do comprovante. A identificação é única na unidade. A aplicação desconsidera diferenças de caixa e espaços redundantes. Reenviar a mesma operação devolve o lançamento original. Reutilizar o identificador com outros dados ou cadastrar novamente o comprovante gera conflito, inclusive entre contas.
+- Informe o emissor e o número do comprovante. A identificação é única entre as despesas ativas da unidade. A aplicação desconsidera diferenças de caixa e espaços redundantes. Reenviar a mesma operação devolve o lançamento original. Reutilizar o identificador com outros dados ou cadastrar novamente o comprovante gera conflito, inclusive entre contas.
 - Após o retorno, registre os valores do hodômetro na saída e na chegada. O segundo deve ser maior. A leitura conhecida antes da saída serve como limite inferior. Lançamentos históricos respeitam as demais viagens medidas e as manutenções, sem reduzir a leitura atual do caminhão. O aumento da leitura atualiza a situação da revisão preventiva.
-- Confira os dados antes de salvar. Os lançamentos e as leituras são definitivos nesta versão e ficam na auditoria. A migração mantém os dados antigos sem estimar distâncias ou gerar despesas.
+- Confira os dados antes de salvar. As leituras são definitivas. Para corrigir uma despesa, o administrador deve estorná-la com justificativa. O valor e os litros saem dos cálculos, mas o registro permanece no histórico. O comprovante pode ser usado em um novo lançamento. Reenviar a operação original após o estorno gera conflito.
 
 ### Indicadores de eficiência
 
@@ -208,6 +208,20 @@ O total inclui todas as despesas das viagens do período, inclusive em trânsito
 O relatório agrupa veículos pelo identificador do cadastro e exibe a placa da saída mais recente do grupo, quando registrada. A rota mantém a direção entre origem e destino. Zeros no total representam a ausência de despesas lançadas. [Exemplo de uma viagem no celular](docs/custos-celular.png).
 
 As consultas usam `GET /api/costs?from=...&until=...` com início inclusivo e fim exclusivo e `GET /api/costs/{tripId}`. Para gravar, use `POST /api/costs/{tripId}/expenses` com `truckId`, `operationId` (UUID mantido em reenvios), `category` (`Fuel`, `Toll` ou `Maintenance`), `receipt`, `amount` e `liters` apenas para combustível. O registro de distância usa `PUT /api/costs/{tripId}/distance` com `truckId`, `startKm` e `endKm`.
+
+## Financeiro
+
+Em **Financeiro → Sem frete**, abra a viagem pela placa. Após a saída, o operador ou administrador pode registrar um frete por viagem, com cliente, valor e vencimento a partir do dia da saída. A mesma tela mostra despesas, recebimentos e saldo. O gestor tem acesso de leitura.
+
+![Resultado mensal de viagens com dados simulados](docs/financeiro.png)
+
+- **Recebimentos** podem ser parciais. Cada pagamento exige uma referência única na unidade. O valor deve ficar entre R$ 0,01 e o saldo, com até duas casas decimais. O frete admite até R$ 1.000.000,00. Confira antes de confirmar. O registro é manual, sem integração bancária, edição do frete ou estorno de recebimentos.
+- **Contas a receber** reúne saldos positivos de todos os anos por ordem de vencimento, inclusive em trânsito. Uma conta vence ao final do dia indicado, pelo horário de Brasília. Após a quitação ela sai da lista e os recebimentos continuam disponíveis na viagem.
+- **Resultado** é o frete menos as despesas ativas da viagem. A receita, as despesas e a margem do painel consideram somente viagens concluídas com frete informado. Despesas ainda não lançadas podem superestimar a margem. A aba **Com prejuízo** lista os resultados negativos.
+- **Mensal**, **Veículos** e **Rotas** usam o ano de saída pelo horário de Brasília. A margem de cada grupo é o resultado total dividido pela receita total, em percentual. Sem receita, a margem fica em branco (—). Os valores recebidos e em aberto incluem viagens em trânsito e seguem o mês de saída da viagem, independentemente da data do pagamento.
+- O CSV exporta as viagens do ano, do filtro **Com prejuízo** ou **Sem frete**, ou todas as contas em aberto na tela de recebíveis. A busca de texto e a paginação afetam apenas a exibição.
+
+Por exemplo, um frete de R$ 1.000,00 com R$ 700,00 de despesas e um recebimento de R$ 400,00 deixa R$ 600,00 a receber. Com o retorno registrado, o resultado é de R$ 300,00 e a margem é de 30%. Quitar o saldo mantém esse resultado.
 
 ## Motoristas e manutenção
 
@@ -275,6 +289,8 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 
 | Decisão | Motivo e consequência |
 | --- | --- |
+| Integridade financeira | O [serviço de fretes](TruckYard/Services/FreightService.cs) verifica o saldo e grava o recebimento na mesma transação. Índices únicos protegem a operação e a referência normalizada entre usuários. Um reenvio idêntico devolve o recebimento original mesmo após quitação. O índice de comprovantes considera só despesas ativas. |
+| Rentabilidade | O [cálculo decimal](TruckYard/Models/Finance.cs) distingue frete ausente de resultado zero. A [consulta](TruckYard/Data/FinanceQuery.cs) agrupa por ID do caminhão e pela direção da rota. O painel anual carrega as viagens do período e pagina a lista no navegador. |
 | Consulta da frota | [FleetQuery](TruckYard/Data/FleetQuery.cs) ordena por última atualização e desempata por ID. Três índices atendem à ordenação geral, à presença no pátio e à situação. Uma transação de leitura mantém os totais e a página na mesma versão do SQLite. A busca por trecho pode percorrer toda a tabela. |
 | Atualização entre sessões | O [hub autenticado](TruckYard/Api/YardHub.cs) emite um aviso sem dados do veículo após gravações bem-sucedidas. Cada cliente refaz a consulta com seus próprios filtros e permissões. Os avisos são locais à instância. |
 | Navegação e temas | O React Router mantém os endereços existentes e permite usar Voltar e Avançar sem recarregar a aplicação. [Variáveis CSS](frontend/src/styles/theme.css) centralizam cores, espaçamento e foco. A preferência de tema fica no navegador e acompanha as abas abertas. |
@@ -324,6 +340,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
+| Financeiro | Recebimentos simultâneos, virada de ano, margem ponderada, estorno, permissões, auditoria e migração de despesas | [Fretes e recebimentos](TruckYard/tests/TruckYard.Tests/FinanceTests.cs) |
 | Custos | Limites de valores e litros, reenvio simultâneo, comprovantes entre contas, hodômetro, migração e índices ponderados | [Custos de viagem](TruckYard/tests/TruckYard.Tests/CostTests.cs) |
 | Central de pendências | Entregas após o retorno, viagens canceladas, validade da CNH, busca e paginação | [Consultas operacionais](TruckYard/tests/TruckYard.Tests/OperationsQueryTests.cs) |
 | Portaria | Edição de situação e movimentação direta, CNH vencida, peso no limite e liberação das cargas | [Transições do pátio](TruckYard/tests/TruckYard.Tests/YardTransitionTests.cs) |
@@ -389,7 +406,7 @@ O [teste](scripts/test_load.py) cria uma instância temporária com veículos, m
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. Ao final, restaura uma cópia em outro projeto Compose, confirma o login, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. No financeiro, registra o frete, recebe em duas parcelas, confere o CSV e estorna uma despesa. Ao final, restaura uma cópia em outro projeto Compose, confirma o login, verifica o saldo, o resultado e os recebimentos, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
 
 O roteiro também testa a busca rápida pelo teclado, a recuperação do foco ao fechar a janela, os atalhos permitidos ao gestor e a ausência de rolagem horizontal na busca e no histórico em larguras de 320, 390 e 768 pixels.
 
