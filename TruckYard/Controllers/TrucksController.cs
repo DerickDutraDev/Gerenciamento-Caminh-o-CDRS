@@ -47,16 +47,18 @@ public class TrucksController(FleetQuery fleet, TruckService service) : Controll
     [Authorize(Policy = "Operate")]
     [HttpPost]
     public Task<IActionResult> AddTruck([FromBody] TruckCreateDto dto) =>
-        dto.CapacityKg.HasValue && !User.IsInRole(Roles.Admin)
+        CannotSetCapacity(dto.CapacityKg)
             ? Task.FromResult<IActionResult>(Forbid())
             : service.Create(dto).Respond(truck => Ok(new { truck.Id }));
 
     [Authorize(Policy = "Operate")]
     [HttpPut("{id}")]
     public Task<IActionResult> Update(int id, [FromBody] TruckUpdateDto dto) =>
-        dto.CapacityKg.HasValue && !User.IsInRole(Roles.Admin)
+        CannotSetCapacity(dto.CapacityKg)
             ? Task.FromResult<IActionResult>(Forbid())
             : service.Update(id, dto).Respond(_ => Ok(new { updated = true }));
+
+    private bool CannotSetCapacity(decimal? capacityKg) => capacityKg.HasValue && !User.IsInRole(Roles.Admin);
 
     [Authorize(Policy = "Admin")]
     [HttpDelete("{id}")]

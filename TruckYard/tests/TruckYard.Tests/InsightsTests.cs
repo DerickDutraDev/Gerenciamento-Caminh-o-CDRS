@@ -103,8 +103,8 @@ public class InsightRulesTests
             Id = id, IsInYard = true, Status = TruckStatus.InYard, CapacityKg = 1100, OdometerKm = 1000,
             NextServiceKm = next, Driver = new Driver { LicenseExpiresOn = Driver.Today }
         };
-        var trips = Enumerable.Range(1, 3).SelectMany(i => new[] { Trip(i),
-            Trip(i) with { TruckId = 2, Costs = 80 }, Trip(i) with { TruckId = 3, Costs = 20 } }).ToList();
+        var trips = Enumerable.Range(1, 3).SelectMany(_ => new[] {
+            new RouteSample(1, 200, 100), new RouteSample(2, 200, 80), new RouteSample(3, 200, 20) }).ToList();
         var result = TruckSuggestion.Rank([Vehicle(1), Vehicle(2), Vehicle(3, 1450), Vehicle(4)], trips, 1000, 200, Driver.Today);
         Assert.Equal(new[] { 2, 1, 4 }, result.Select(t => t.TruckId));
         Assert.Null(result.Last().Costs.Median);

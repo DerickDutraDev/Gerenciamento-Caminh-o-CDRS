@@ -34,8 +34,10 @@ public class AppDbContext : IdentityUserContext<YardUser>
         .Include(t => t.Intervals.Where(i => i.EndedAt == null))
         .SingleOrDefaultAsync(t => t.Id == id);
 
-    public IQueryable<Trip> OpenTripsFor(int truckId) =>
-        Trips.Where(trip => trip.TruckId == truckId && trip.CompletedAt == null && trip.CancelledAt == null);
+    public IQueryable<Trip> OpenTrips => Trips.Where(t => t.CompletedAt == null && t.CancelledAt == null);
+    public IQueryable<TripExpense> ActiveExpenses => TripExpenses.Where(e => e.ReversedAt == null);
+
+    public IQueryable<Trip> OpenTripsFor(int truckId) => OpenTrips.Where(t => t.TruckId == truckId);
 
     public IQueryable<Cargo> CurrentLoads(int truckId, int? tripId) =>
         Cargos.Where(c => c.TruckId == truckId && c.ReleasedAt == null &&

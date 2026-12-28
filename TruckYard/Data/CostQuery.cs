@@ -27,7 +27,7 @@ public sealed class CostQuery(AppDbContext db)
                     .Count(c => c.Outcome == "Delivered" || c.Outcome == "Partial"),
                 Pending = db.Cargos.Where(c => c.TripId == t.Id && c.TruckId == t.TruckId)
                     .Count(c => c.Outcome == null),
-                Expenses = db.TripExpenses.Where(e => e.TripId == t.Id && e.ReversedAt == null)
+                Expenses = db.ActiveExpenses.Where(e => e.TripId == t.Id)
                     .Select(e => new { e.Category, e.Amount, e.Liters }).ToList()
             }).ToListAsync(token);
 
@@ -65,7 +65,7 @@ public sealed class CostQuery(AppDbContext db)
         {
             TruckId = g.Key, g.First().Plate, Totals = CostTotals.Calculate(g.Select(t => t.Costs).ToList())
         }).OrderByDescending(v => v.Totals.Total);
-        var routes = trips.GroupBy(t => (t.Origin.Trim().ToUpperInvariant(), t.Destination.Trim().ToUpperInvariant()))
+        var routes = trips.GroupBy(t => Trip.RouteKey(t.Origin, t.Destination))
             .Select(g => new
             {
                 g.First().Origin, g.First().Destination, Totals = CostTotals.Calculate(g.Select(t => t.Costs).ToList())

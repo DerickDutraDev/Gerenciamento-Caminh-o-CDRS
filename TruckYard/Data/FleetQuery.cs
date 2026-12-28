@@ -30,7 +30,7 @@ public sealed class FleetQuery(AppDbContext db)
     public Task<object> Overview(CancellationToken token) => Project(db.Trucks.AsNoTracking()
         .OrderByDescending(t => t.LastUpdate).ThenBy(t => t.Plate), token);
 
-    public async Task<object> Page(string scope, TruckStatus? status, string? search, int page, int size,
+    public Task<object> Page(string scope, TruckStatus? status, string? search, int page, int size,
         CancellationToken token)
     {
         var query = Search(search).AsNoTracking();
@@ -43,10 +43,11 @@ public sealed class FleetQuery(AppDbContext db)
         };
         if (status.HasValue) query = query.Where(t => t.Status == status.Value);
 
-        return await db.ReadAsync(() => ReadPage(query, page, size, token), token);
+        var unfiltered = scope == "all" && status == null && string.IsNullOrWhiteSpace(search);
+        return db.ReadAsync(() => ReadPage(query, page, size, unfiltered, token), token);
     }
 
-    private async Task<object> ReadPage(IQueryable<Truck> query, int page, int size, CancellationToken token)
+    private async Task<object> ReadPage(IQueryable<Truck> query, int page, int size, bool unfiltered, CancellationToken token)
     {
         var totals = await db.Trucks.GroupBy(t => 1).Select(group => new
         {
@@ -57,7 +58,7 @@ public sealed class FleetQuery(AppDbContext db)
             Transit = group.Count(t => t.Status == TruckStatus.InTransit)
         }).SingleOrDefaultAsync(token) ?? new { Fleet = 0, Yard = 0, Loading = 0, Unloading = 0, Transit = 0 };
 
-        var total = await query.CountAsync(token);
+        var total = unfiltered ? totals.Fleet : await query.CountAsync(token);
         var lastPage = Math.Max(1, (int)Math.Ceiling((double)total / size));
         page = Math.Min(page, lastPage);
         var items = await Project(query.OrderByDescending(t => t.LastUpdate).ThenByDescending(t => t.Id)
@@ -99,7 +100,7 @@ public sealed class FleetQuery(AppDbContext db)
                     .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
                 LoadingSince = t.Intervals.Where(i => i.Kind == ActivityKind.Loading && i.EndedAt == null)
                     .Select(i => (DateTime?)i.StartedAt).FirstOrDefault(),
-                Trip = db.Trips.Where(trip => trip.TruckId == t.Id && trip.CompletedAt == null && trip.CancelledAt == null)
+                Trip = db.OpenTrips.Where(trip => trip.TruckId == t.Id)
                     .Select(trip => new { trip.Id, trip.Version, trip.Origin, trip.Destination, trip.DepartedAt,
                         trip.ExpectedReturnAt, trip.EstimatedFromHistory })
                     .FirstOrDefault()
