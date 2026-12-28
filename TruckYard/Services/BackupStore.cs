@@ -49,13 +49,31 @@ public sealed class BackupStore(string database, string uploads, string root)
                 hashes.Add("uploads/" + file, hash);
             }
             File.WriteAllText(Path.Combine(staging, Manifest), JsonSerializer.Serialize(hashes));
-            Directory.Move(staging, destination);
+            Publish(staging, destination);
             if (daily) Prune();
             return destination;
         }
         finally
         {
             if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    private static void Publish(string staging, string destination)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Move(staging, destination);
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && attempt < 3 &&
+                (error.HResult & 0xffff) is 5 or 32 or 33 && !Directory.Exists(destination))
+            {
+                // No Windows, um arquivo recém-gravado pode bloquear a renomeação da pasta.
+                Thread.Sleep(50 << attempt);
+            }
         }
     }
 

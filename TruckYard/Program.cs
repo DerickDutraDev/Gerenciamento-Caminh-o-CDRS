@@ -25,19 +25,7 @@ if (maintenance || !string.IsNullOrWhiteSpace(builder.Configuration["BackupDirec
     var store = BackupStore.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
     if (maintenance)
     {
-        try
-        {
-            if (args is ["backup"]) Console.WriteLine(store.Create(daily: false, DateTime.UtcNow));
-            else if (args is ["restore", var path]) store.Restore(path);
-            else if (args is ["verify", var directory])
-                Console.WriteLine($"Backup verificado. Anexos: {BackupStore.Verify(directory).Count}.");
-            else throw new ArgumentException("Use backup, verify <diretório> ou restore <diretório>.");
-        }
-        catch (Exception error)
-        {
-            Console.Error.WriteLine(error.Message);
-            Environment.ExitCode = 1;
-        }
+        Environment.ExitCode = BackupCommands.Run(store, args, Console.Out, Console.Error);
         return;
     }
     builder.Services.AddSingleton(store);
