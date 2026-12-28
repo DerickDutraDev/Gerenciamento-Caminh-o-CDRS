@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verificar dependências diretas e transitivas
         run: docker build --no-cache-filter audit-ui,audit-dotnet --target dependency-audit --output type=cacheonly .
-      - name: Compilar React, verificar TypeScript e testar o frontend
+      - name: Verificar formatação, tipos, build e testes do frontend
         run: docker build --target frontend-tests --output type=cacheonly .
       - name: Analisar código C#
         run: docker build --target analysis --output type=cacheonly .
@@ -27,14 +27,18 @@ jobs:
           name: cobertura-xunit
           path: coverage/
           if-no-files-found: error
-      - run: docker compose up --build -d
-      - name: Validar integração da API
-        run: pwsh -File scripts/Test-Integration.ps1
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
+      - name: Exigir cobertura de linhas de pelo menos 95%
+        run: python scripts/check_coverage.py coverage/Cobertura.xml
+      - run: docker compose up --build -d
+      - name: Validar integração da API
+        run: pwsh -File scripts/Test-Integration.ps1
       - name: Validar consultas concorrentes com dois mil veículos
         run: python scripts/test_load.py --trucks 2000 --requests 8
+      - name: Validar sugestões em vinte rotas com duas mil viagens
+        run: python scripts/test_load.py --suggestions --trucks 200 --requests 8
       - name: Preparar Playwright
         run: |
           python -m pip install -r scripts/requirements-ui.txt
