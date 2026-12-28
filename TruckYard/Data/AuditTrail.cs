@@ -153,7 +153,15 @@ internal static class AuditTrail
                     }
                     else if (access.Count > 0) record.Action = "Acesso alterado";
                     else if (!Equals(entry.OriginalValues[nameof(YardUser.PasswordHash)], user.PasswordHash))
+                    {
                         record.Action = "Senha atualizada";
+                        if (actor.Identity?.IsAuthenticated != true)
+                        {
+                            record.ActorId = user.Id;
+                            record.Actor = user.UserName!;
+                            record.Action = "Senha recuperada";
+                        }
+                    }
                     else continue;
                     record.Changes = JsonSerializer.Serialize(access);
                     break;

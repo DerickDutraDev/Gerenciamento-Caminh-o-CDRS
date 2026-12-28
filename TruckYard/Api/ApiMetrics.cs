@@ -35,15 +35,23 @@ public sealed class ApiMetrics
 public sealed record ApiSnapshot(DateTime StartedAt, long Requests, long ClientErrors,
     long ServerErrors, long Slow, double AverageMs, double MaxMs);
 
-public sealed class MeasureApi(RequestDelegate next, ApiMetrics metrics)
+public sealed partial class MeasureApi(RequestDelegate next, ApiMetrics metrics, ILogger<MeasureApi> logger)
 {
     public async Task InvokeAsync(HttpContext context)
     {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers["X-Trace-Id"] = context.TraceIdentifier;
+            return Task.CompletedTask;
+        });
         var start = Stopwatch.GetTimestamp();
         try
         {
             await next(context);
-            metrics.Record(context.Response.StatusCode, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            var status = context.Response.StatusCode;
+            metrics.Record(status, elapsed);
+            if (status >= 400 || elapsed >= 500) Report(context, status, elapsed);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -51,8 +59,21 @@ public sealed class MeasureApi(RequestDelegate next, ApiMetrics metrics)
         }
         catch
         {
-            metrics.Record(500, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            metrics.Record(500, elapsed);
+            Report(context, 500, elapsed);
             throw;
         }
     }
+
+    private void Report(HttpContext context, int status, double elapsed)
+    {
+        var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "unknown";
+        RequestEvent(logger, status >= 500 ? LogLevel.Error : LogLevel.Warning, context.TraceIdentifier,
+            context.Request.Method, route, status, (long)elapsed);
+    }
+
+    [LoggerMessage(Message = "API {TraceId} {Method} {Route} {Status} {ElapsedMs}ms")]
+    private static partial void RequestEvent(ILogger logger, LogLevel level, string traceId,
+        string method, string route, int status, long elapsedMs);
 }

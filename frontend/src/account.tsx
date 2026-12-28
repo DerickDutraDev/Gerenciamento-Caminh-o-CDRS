@@ -3,45 +3,19 @@ import { QuickSearch } from './operations/QuickSearch';
 import { ThemeButton } from './Theme';
 import { useRef, useEffect, useState } from 'react';
 import { send } from './api';
-import { ActionForm, fields, useAccount, useAction } from './shared';
+import { fields, useAccount, useAction } from './shared';
 import type { Role } from './model';
+import { passwordHint, Recover, Security } from './Security';
 
-export const passwordHint = 'Use 12 caracteres ou mais, com maiúsculas, minúsculas e números.';
 export interface Account {
   id: string;
   userName: string;
   role: Role;
   active: boolean;
 }
-export function Password({ user, close }: { user?: Account; close: () => void }) {
-  const { toast } = useAccount();
-  return (
-    <ActionForm
-      close={close}
-      title={user ? 'Redefinir senha de ' + user.userName : 'Alterar senha'}
-      label="Salvar senha"
-      onSave={async ({ password, currentPassword }) => {
-        if (user) await send('admin/users/' + user.id + '/password', 'POST', { password });
-        else await send('session/password', 'POST', { currentPassword, newPassword: password });
-        close();
-        toast('Senha atualizada.');
-      }}
-    >
-      {!user && (
-        <label>
-          Senha atual
-          <input type="password" name="currentPassword" autoComplete="current-password" required />
-        </label>
-      )}
-      <label>
-        Nova senha
-        <input type="password" name="password" autoComplete="new-password" minLength={12} required />
-      </label>
-      <small>{passwordHint}</small>
-    </ActionForm>
-  );
-}
 export function Login({ setup }: { setup: boolean }) {
+  const [recovering, recover] = useState(false);
+  const [recovered, success] = useState(false);
   const { run, busy, error } = useAction();
   return (
     <div className="account login">
@@ -60,6 +34,7 @@ export function Login({ setup }: { setup: boolean }) {
           id="login"
           onSubmit={(event) => {
             event.preventDefault();
+            success(false);
             const values = fields(event.currentTarget);
             void run(async () => {
               await send('session/' + (setup ? 'setup' : 'login'), 'POST', values);
@@ -94,6 +69,25 @@ export function Login({ setup }: { setup: boolean }) {
           {setup && <small>{passwordHint}</small>}
           <button disabled={busy}>{busy ? 'Aguarde…' : setup ? 'Criar administrador' : 'Entrar'}</button>
         </form>
+        {!setup && (
+          <button type="button" className="plain recovery-btn" onClick={() => recover(true)}>
+            Esqueci minha senha
+          </button>
+        )}
+        {recovering && (
+          <Recover
+            close={() => recover(false)}
+            done={() => {
+              recover(false);
+              success(true);
+            }}
+          />
+        )}
+        {recovered && (
+          <p role="status" className="recovery-message">
+            Senha atualizada. Entre com sua nova senha.
+          </p>
+        )}
         <p role="alert" id="notice">
           {error?.message}
         </p>
@@ -198,12 +192,12 @@ export function Navigation() {
         <ThemeButton />
         <button
           id="changePassword"
-          aria-label="Alterar senha"
-          title="Alterar senha"
+          aria-label="Segurança da conta"
+          title="Senha e sessões"
           onClick={() => setEditing(true)}
         >
           <i aria-hidden="true" className="icon key" />
-          Alterar senha
+          Senha e sessões
         </button>
         <button
           id="logout"
@@ -222,7 +216,7 @@ export function Navigation() {
         </button>
         {error && <p role="alert">{error.message}</p>}
       </div>
-      {editing && <Password close={() => setEditing(false)} />}
+      {editing && <Security close={() => setEditing(false)} />}
     </nav>
   );
 }

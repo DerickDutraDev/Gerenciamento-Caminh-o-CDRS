@@ -1,0 +1,66 @@
+.device-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.device-row b,
+.health-results .ok {
+  color: var(--green);
+}
+.device-row small {
+  width: 100%;
+}
+.device-row button.secondary {
+  color: var(--danger);
+  font-size: 13px;
+}
+.issued-code {
+  display: grid;
+  gap: 16px;
+}
+.issued-code textarea,
+dialog [name='code'] {
+  width: 100%;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.system-health {
+  margin-top: var(--gap);
+}
+.system-health .buttons,
+.health-results {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.system-health h2 {
+  margin: 0;
+}
+.health-results {
+  margin-top: 16px;
+}
+.health-results div {
+  flex: 1 1 220px;
+  background: var(--subtle);
+  border-radius: 12px;
+  padding: 16px;
+}
+.health-results strong {
+  display: block;
+  margin: 4px 0;
+  font-size: 17px;
+}
+.login .recovery-btn {
+  margin: 14px auto 0;
+  color: var(--accent);
+}
+.login .recovery-message {
+  color: var(--green);
+  margin-top: 12px;
+}

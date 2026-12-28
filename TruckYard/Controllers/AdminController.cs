@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using TruckYard.Services;
 using TruckYard.Data;
 using TruckYard.Security;
 
@@ -10,12 +12,25 @@ namespace TruckYard.Controllers;
 [ApiController]
 [Authorize(Policy = "Admin")]
 [Route("api/admin")]
-public class AdminController(AppDbContext db, UserManager<YardUser> users) : ControllerBase
+public class AdminController(AppDbContext db, UserManager<YardUser> users,
+    SignInManager<YardUser> signIn, BrowserSessions sessions, AccountRecovery recovery) : ControllerBase
 {
     public record NewUser(string Username, string Password, string Role);
     public record Access(string Role, bool Active);
-    public record PasswordReset(string Password);
+    public record Confirmation(string CurrentPassword);
     public record Settings(string Name);
+
+    [HttpGet("status")]
+    public async Task<IActionResult> Status([FromServices] HealthCheckService checks,
+        [FromServices] IEnumerable<BackupStore> stores, CancellationToken token)
+    {
+        var report = await checks.CheckHealthAsync(token);
+        return Ok(new
+        {
+            Database = report.Entries["database"].Status.ToString(),
+            Backup = stores.SingleOrDefault()?.State ?? new BackupState("disabled", null)
+        });
+    }
 
     [HttpGet("users")]
     public async Task<IActionResult> List() =>
@@ -53,18 +68,21 @@ public class AdminController(AppDbContext db, UserManager<YardUser> users) : Con
         var result = await users.UpdateSecurityStampAsync(user);
         if (!result.Succeeded) return Conflict(AccountSecurity.Describe(result));
         await transaction.CommitAsync();
+        sessions.EndAll(user.Id);
         return NoContent();
     }
 
-    [HttpPost("users/{id}/password")]
-    public async Task<IActionResult> ResetPassword(string id, PasswordReset request)
+    [HttpPost("users/{id}/recovery")]
+    public async Task<IActionResult> IssueRecovery(string id, Confirmation request)
     {
-        if (users.GetUserId(User) == id) return Conflict("Use a opção de alterar sua senha.");
+        var actor = await users.GetUserAsync(User);
+        if (actor == null || !(await signIn.CheckPasswordSignInAsync(actor, request.CurrentPassword, true)).Succeeded)
+            return BadRequest("Confira sua senha ou tente novamente mais tarde.");
+        if (actor.Id == id) return Conflict("Use a opção de alterar sua senha.");
         var user = await users.FindByIdAsync(id);
         if (user == null) return NotFound();
-        var token = await users.GeneratePasswordResetTokenAsync(user);
-        var result = await users.ResetPasswordAsync(user, token, request.Password);
-        return result.Succeeded ? NoContent() : BadRequest(AccountSecurity.Describe(result));
+        var code = await recovery.Issue(user, User);
+        return code == null ? Conflict("Confira se a conta está ativa e tente novamente.") : Ok(new { code });
     }
 
     [HttpPut("settings")]
