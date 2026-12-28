@@ -60,14 +60,35 @@ def check_navigation(page):
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     page.reload()
     expect(theme).to_have_attribute("aria-pressed", "true")
-    page.set_viewport_size({"width": 390, "height": 844})
-    menu = page.get_by_role("button", name="Abrir menu")
-    menu.click()
-    expect(page.locator("#navigation")).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(menu).to_be_focused()
-    expect(page.locator("#navigation")).to_be_hidden()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(page.locator("#yard-list")).to_be_visible()
+    page.evaluate("document.fonts.ready")
+    navigation = page.locator("#navigation")
+    for width, height in [(1024, 600), (1366, 670), (1280, 720), (1920, 1080), (3840, 2160)]:
+        page.set_viewport_size({"width": width, "height": height})
+        expect(navigation).to_be_visible()
+        assert page.evaluate("""() => {
+            const sidebar = document.querySelector('#account');
+            const links = document.querySelector('#navigation');
+            const content = document.querySelector('main.workspace').getBoundingClientRect();
+            return [sidebar, links].every(el =>
+                el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)
+                && content.left === sidebar.getBoundingClientRect().right
+                && content.right === document.documentElement.clientWidth
+                && document.documentElement.scrollWidth <= innerWidth;
+        }"""), f"Conteúdo ou menu fora da janela em {width}x{height}"
+        expect(page.locator("#logout")).to_be_in_viewport(ratio=1)
+        expect(navigation.locator("a").last).to_be_in_viewport(ratio=1)
+
+    for width, height in [(1280, 540), (390, 844), (320, 640)]:
+        page.set_viewport_size({"width": width, "height": height})
+        menu = page.get_by_role("button", name="Abrir menu")
+        menu.click()
+        expect(navigation).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.keyboard.press("Escape")
+        expect(menu).to_be_focused()
+        expect(navigation).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.set_viewport_size({"width": 1280, "height": 800})
 
 
