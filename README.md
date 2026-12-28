@@ -399,6 +399,8 @@ O [guia de arquitetura](docs/arquitetura.md) mostra o fluxo das consultas e grav
 
 [TrucksController](TruckYard/Controllers/TrucksController.cs) encaminha as leituras para [FleetQuery](TruckYard/Data/FleetQuery.cs) e o cadastro para [TruckService](TruckYard/Services/TruckService.cs). A portaria e a edição de situação usam [MovementService](TruckYard/Services/MovementService.cs) para validar as movimentações, registrar o peso na saída e liberar as cargas no retorno. Se a gravação falhar, os dados da operação e os eventos de auditoria são revertidos juntos.
 
+A [sugestão de caminhões](docs/arquitetura.md#sugestão-de-caminhões-por-rota) filtra a rota no SQLite antes de carregar o histórico. Os relatórios de Custos, Financeiro e Análises usam [usePagedSearch](frontend/src/usePagedSearch.ts) para pesquisar e paginar os dados já recebidos. A frota continua paginada no servidor para limitar o volume transferido.
+
 A API responde a erros com `application/problem+json`. O campo `status` corresponde ao código HTTP, `detail` traz a mensagem para o usuário e `traceId` identifica a requisição. A interface usa `code` para decidir quando solicitar o motivo do atraso (`delay_reason`). Erros de validação do modelo também incluem `errors` por campo.
 
 ## Testes e entrega
@@ -419,18 +421,20 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
 | Concorrência e limites | Duas contas alteram o mesmo cadastro, uma saída chega após o retorno e o login atinge a cota | [Confiabilidade](TruckYard/tests/TruckYard.Tests/ReliabilityTests.cs) |
+| Consultas SQLite | Leituras redundantes, exclusão com vínculos, sentido da rota e histórico acima de dez viagens | [Consultas da frota](TruckYard/tests/TruckYard.Tests/QueryTests.cs) |
+| Monitoramento | Cancelamento pelo cliente, erros registrados em duplicidade e dados privados nos logs | [Métricas da API](TruckYard/tests/TruckYard.Tests/MonitoringTests.cs) |
 | Recuperação | Banco e anexos, retenção, cópias corrompidas, destino ocupado e indisponibilidade da unidade | [Backups e disponibilidade](TruckYard/tests/TruckYard.Tests/BackupTests.cs) |
 | React e API | Reenvio após falha de rede, justificativa de atraso, limites e cancelamento de consultas | [Formulário de movimentação](frontend/src/yard/MovementForm.test.tsx) e [cliente HTTP](frontend/src/api.test.ts) |
 | React e TypeScript | Navegação por perfil, temas, seleção nos gráficos, envio repetido, respostas fora de ordem, token da sessão, períodos e exportação CSV | [Componentes e hooks](frontend/src/ui.test.tsx) e [formatação](frontend/src/format.test.ts) |
 | Docker e navegador | Sessão, persistência entre requisições, edição da placa, importação de XML, anexos e entrega parcial após o retorno | [Integração HTTP](scripts/Test-Integration.ps1) e [Playwright](scripts/test_ui.py) |
 
-A CI verifica os tipos, compila o frontend e roda os testes do Vitest com React Testing Library. A análise do .NET 10 trata os avisos das regras recomendadas como erros. Execute as mesmas etapas com Docker.
+A CI verifica a formatação dos arquivos TypeScript com Prettier, confere os tipos, compila o frontend e roda os testes do Vitest com React Testing Library. A análise do .NET 10 trata os avisos das regras recomendadas como erros. Execute as mesmas etapas com Docker.
 
 ```sh
 docker build --target frontend-tests --output type=cacheonly .
 ```
 
-Para validar o frontend localmente, execute `npm test` e `npm run build` na pasta `frontend` após `npm ci`. O comando `npm run check` verifica apenas os tipos.
+Para validar o frontend localmente, execute `npm run format:check`, `npm test` e `npm run build` na pasta `frontend` após `npm ci`. O comando `npm run check` verifica apenas os tipos.
 
 ```sh
 docker build --target analysis --output type=cacheonly .
@@ -444,6 +448,7 @@ A suíte xUnit cobre regras de negócio, consultas, transações em SQLite em me
 
 ```sh
 docker build --target coverage --output type=local,dest=TruckYard/TestResults/coverage .
+python scripts/check_coverage.py TruckYard/TestResults/coverage/Cobertura.xml
 ```
 
 A CI executa [npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/) e [NuGet Audit](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages) antes da compilação. Verifica dependências diretas e transitivas do frontend, da aplicação e dos testes .NET. Avisos de gravidade alta e crítica e falhas de consulta das fontes interrompem a validação. Para repetir localmente sem reutilizar resultados de auditoria, execute o comando abaixo.
@@ -452,7 +457,7 @@ A CI executa [npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/) e [
 docker build --no-cache-filter audit-ui,audit-dotnet --target dependency-audit --output type=cacheonly .
 ```
 
-No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. O roteiro de integração do Docker Compose também verifica a abertura e o encerramento das medições, a previsão e os totais do relatório.
+No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. Depois de disponibilizar o relatório, a CI [exige pelo menos 95% de cobertura de linhas](scripts/check_coverage.py) com base nas contagens do XML, sem arredondamento. A cobertura de ramificações também aparece no relatório. O roteiro de integração do Docker Compose também verifica a abertura e o encerramento das medições, a previsão e os totais do relatório.
 
 O roteiro de integração cria um administrador com senha aleatória e exige uma instância descartável sem contas. Em PowerShell 7, use um projeto Compose separado. O último comando remove apenas os volumes desse teste.
 
@@ -481,6 +486,12 @@ python scripts/test_load.py --trucks 5000 --requests 30 --workers 4
 ```
 
 O [teste](scripts/test_load.py) cria uma instância temporária com veículos, motoristas, viagens e intervalos simulados. Aquece cada consulta, verifica o número de registros e mede os bytes do JSON, a mediana e o percentil 95 do tempo até receber a resposta completa. A CI usa 2 mil veículos e oito consultas por cenário. Os oito cenários incluem as pendências, a busca por placa e rota e o histórico. Com 30 consultas e um aquecimento por cenário, o teste padrão faz 248 leituras, abaixo da cota de 300 leituras por minuto da conta. Os tempos dependem da máquina e da concorrência. O teste exercita leituras autenticadas e não mede a capacidade de gravação do SQLite.
+
+Para medir as sugestões de caminhões, simule 200 veículos com dez viagens cada em 20 rotas. O teste confere a ordem dos três veículos sugeridos, a quantidade de viagens e as medianas de distância e custo. O tempo de resposta é informativo.
+
+```sh
+python scripts/test_load.py --suggestions --trucks 200 --requests 40 --workers 4
+```
 
 ### Teste de interface
 
