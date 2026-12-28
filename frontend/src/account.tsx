@@ -112,6 +112,7 @@ const links = [
   ['dashboard.html', 'chart', 'Painel'],
   ['custos.html', 'cost-icon', 'Custos'],
   ['financeiro.html', 'finance-icon', 'Financeiro'],
+  ['analises.html', 'analysis-icon', 'Análises'],
   ['relatorios.html', 'report', 'Relatórios'],
   ['admin.html', 'users', 'Administração'],
   ['auditoria.html', 'history', 'Auditoria'],
