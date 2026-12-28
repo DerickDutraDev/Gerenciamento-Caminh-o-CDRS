@@ -1,6 +1,21 @@
-FROM node:24-bookworm-slim AS frontend
+FROM node:24-bookworm-slim AS ui-manifest
 WORKDIR /src/frontend
 COPY frontend/package*.json ./
+
+FROM ui-manifest AS audit-ui
+RUN npm audit --audit-level=high && touch /ui-checked
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS audit-dotnet
+WORKDIR /src
+COPY TruckYard/ ./
+RUN dotnet restore tests/TruckYard.Tests/TruckYard.Tests.csproj -p:NuGetAudit=true -p:NuGetAuditMode=all \
+    '-p:WarningsAsErrors=NU1900%3BNU1903%3BNU1904%3BNU1905' && touch /dotnet-checked
+
+FROM scratch AS dependency-audit
+COPY --from=audit-ui /ui-checked /
+COPY --from=audit-dotnet /dotnet-checked /
+
+FROM ui-manifest AS frontend
 RUN npm ci --no-fund --no-audit
 COPY frontend/ .
 RUN npm run build

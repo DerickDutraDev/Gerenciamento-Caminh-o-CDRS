@@ -4,11 +4,15 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+permissions:
+  contents: read
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verificar dependências diretas e transitivas
+        run: docker build --no-cache-filter audit-ui,audit-dotnet --target dependency-audit --output type=cacheonly .
       - name: Compilar React, verificar TypeScript e testar o frontend
         run: docker build --target frontend-tests --output type=cacheonly .
       - name: Analisar código C#

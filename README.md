@@ -38,15 +38,43 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 | Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas, notas, despesas, fretes e recebimentos. |
 | Administrador | Também define a capacidade dos caminhões, remove veículos sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários, estorna despesas e consulta a auditoria. |
 
-Em **Administração**, crie contas, altere perfis, desative acessos ou redefina senhas. A alteração do perfil, a desativação ou a redefinição de senha invalida as sessões da conta na próxima requisição. Cada pessoa pode alterar a própria senha no menu de navegação.
+Em **Administração**, crie contas, altere perfis, desative acessos ou inicie uma recuperação de senha. Alterar o acesso encerra as sessões da conta.
+
+### Senha e sessões
+
+Abra **Senha e sessões** para conferir o navegador, o sistema informado pelo dispositivo e as horas de entrada e expiração. A identificação do aparelho é aproximada. Encerre outra sessão pelo botão ao lado dela ou use **Sair** para encerrar a atual. A troca de senha exige a senha vigente e mantém apenas a sessão que realizou a alteração.
+
+**Se alguém esquecer a senha**
+
+1. Após confirmar a identidade da pessoa, um administrador abre **Administração → Contas e permissões → Recuperar acesso** e confirma a própria senha.
+2. O administrador entrega o código em canal privado. A emissão encerra as sessões da conta e substitui o código anterior. A senha anterior continua válida até a troca. Em caso de suspeita de uso indevido, desative o acesso.
+3. Em **Esqueci minha senha**, a pessoa informa usuário, código e nova senha. O código é de uso único e vale por 15 minutos. A recuperação bem-sucedida encerra as sessões, libera o bloqueio por tentativas e exige novo login.
+
+Se o único administrador perder o acesso, quem administra o servidor pode emitir um código para uma conta administrativa ativa. Substitua `admin` pelo nome da conta. O comando altera o estado de segurança da conta. Trate a saída como uma senha e não a cole em chamados ou logs.
+
+```powershell
+docker compose exec -T web dotnet TruckYard.dll recovery admin
+```
+
+A aplicação registra a emissão e a recuperação na auditoria, sem gravar o código ou a senha nos eventos. A recuperação não exige um servidor de e-mail.
+
+**Integrações** · O fluxo que permitia ao administrador definir a senha de outra conta em `POST /api/admin/users/{id}/password` foi substituído por `POST /api/admin/users/{id}/recovery` com `currentPassword` do administrador e `POST /api/session/recover` com `username`, `code` e `newPassword` na sessão anônima. O upload de NF-e deixou de expor `filePath`. Use o identificador do documento em `GET /api/nfe/download/{id}`.
 
 A API usa cookies de sessão. Consulte `GET /api/session` e envie o campo `token` no cabeçalho `X-CSRF-TOKEN` das operações de escrita, mantendo os cookies. Depois de entrar com `POST /api/session/login` (campos `username` e `password`), consulte a sessão de novo para obter o token autenticado. O painel e o Swagger fazem isso automaticamente.
 
 ### Limites e disponibilidade
 
-A [política de requisições](TruckYard/Security/RequestLimits.cs) usa janelas de um minuto por processo. Login e primeiro acesso compartilham 12 pedidos por IP. Nas outras rotas da API, cada conta tem 300 leituras e 90 gravações por minuto. Para chamadas anônimas, vale o IP da conexão. Ao exceder um limite, a API responde com HTTP 429, código `rate_limited` e o tempo de espera em segundos no cabeçalho `Retry-After`. O bloqueio de conta após cinco falhas de login continua independente. Revise os limites e a identificação do IP antes de usar um proxy compartilhado.
+A [política de requisições](TruckYard/Security/RequestLimits.cs) usa janelas de um minuto por processo. Login, recuperação e primeiro acesso compartilham 12 pedidos por IP. Troca de senha e emissão de código compartilham cinco pedidos por conta. Nas outras rotas da API, cada conta tem 300 leituras e 90 gravações por minuto. Para chamadas anônimas, vale o IP da conexão. Ao exceder um limite, a API responde com HTTP 429, código `rate_limited` e o tempo de espera em segundos no cabeçalho `Retry-After`. Cinco falhas de login bloqueiam a conta por 15 minutos, inclusive quando as tentativas vêm de navegadores diferentes. Revise os limites e a identificação do IP antes de usar um proxy compartilhado.
 
 O Docker consulta [`/health`](http://localhost:8080/health) a cada 30 segundos e marca o contêiner como `unhealthy` após três falhas consecutivas fora do período de inicialização. A sonda consulta a configuração da unidade no banco. Ela responde com HTTP 200 ou 503 sem expor caminhos, registros ou detalhes da exceção. Acompanhe os erros com `docker compose logs web`. A sonda não testa anexos nem envia alertas externos.
+
+Em **Administração → Saúde do sistema**, confira a conexão com o banco e a última verificação do backup diário. O botão atualiza a consulta ao banco e lê a situação da cópia. A verificação automática ocorre na inicialização e na primeira cópia diária do processo. Se falhar, o serviço tenta de novo a cada 15 minutos. A saúde pública não expõe esses detalhes.
+
+Os logs do contêiner usam JSON. A API registra falhas e requisições a partir de 500 ms com método, modelo da rota, status, duração e identificador de rastreamento. O cabeçalho `X-Trace-Id` corresponde ao `traceId` dos erros. Para localizar um evento, substitua o identificador no comando.
+
+```powershell
+docker compose logs --no-log-prefix web | Select-String -SimpleMatch "IDENTIFICADOR"
+```
 
 ### Backup e restauração
 
@@ -61,6 +89,12 @@ $origem = docker compose exec -T web dotnet TruckYard.dll backup
 if ($LASTEXITCODE -ne 0) { throw "Falha no backup" }
 $destino = Join-Path $HOME ("TruckYard-" + (Split-Path $origem -Leaf))
 docker compose cp "web:$origem" $destino
+```
+
+Para conferir uma cópia sem restaurar os dados, execute o comando abaixo com o caminho interno obtido em `$origem`. Ele verifica o manifesto, a integridade do SQLite, as chaves estrangeiras e os anexos referenciados. Nos downloads, a aplicação também confere o conteúdo quando há hash registrado. Anexos legados sem hash não permitem essa comparação.
+
+```powershell
+docker compose exec -T web dotnet TruckYard.dll verify $origem
 ```
 
 Para testar a recuperação, use a pasta exportada em `$destino`. Os comandos criam outro projeto com volumes vazios e porta local aleatória. Se os volumes de dados ou anexos já estiverem em uso, a restauração é recusada.
@@ -322,6 +356,8 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 
 | Decisão | Motivo e consequência |
 | --- | --- |
+| Sessões por navegador | O [registro de sessões](TruckYard/Security/BrowserSessions.cs) funciona em memória em uma única instância. A [validação do cookie](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/cookie?view=aspnetcore-10.0) confere conta, perfil, versão de segurança e sessão a cada requisição. A validade máxima é de oito horas. Reiniciar o servidor exige novo login. Uma implantação com réplicas precisará compartilhar o registro. |
+| Recuperação de conta | A [recuperação](TruckYard/Security/AccountRecovery.cs) usa o provedor de tokens do ASP.NET Core Identity. A rotação do marcador de segurança invalida códigos antigos. A validação e a troca de senha usam a mesma transação para que apenas uma confirmação concorrente tenha efeito. |
 | Análise da operação | A [consulta](TruckYard/Data/InsightsQuery.cs) reconstrói o histórico em cada leitura e usa uma transação para consultar rota e frota juntas. A [comparação](TruckYard/Models/TravelAlert.cs) mantém até dez valores por grupo e usa a mediana para limitar o efeito de extremos. Estornos e lançamentos tardios atualizam os resultados, inclusive os alertas antigos. |
 | Integridade financeira | O [serviço de fretes](TruckYard/Services/FreightService.cs) verifica o saldo e grava o recebimento na mesma transação. Índices únicos protegem a operação e a referência normalizada entre usuários. Um reenvio idêntico devolve o recebimento original mesmo após quitação. O índice de comprovantes considera só despesas ativas. |
 | Rentabilidade | O [cálculo decimal](TruckYard/Models/Finance.cs) distingue frete ausente de resultado zero. A [consulta](TruckYard/Data/FinanceQuery.cs) agrupa por ID do caminhão e pela direção da rota. O painel anual carrega as viagens do período e pagina a lista no navegador. |
@@ -374,6 +410,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
+| Segurança | Sessões por conta, bloqueio entre navegadores, recuperação concorrente e permissões de monitoramento | [Segurança](TruckYard/tests/TruckYard.Tests/SecurityTests.cs) e [perfis](TruckYard/tests/TruckYard.Tests/AccessTests.cs) |
 | Análises | Limites dos alertas, ordem temporal, homônimos, amostra insuficiente, manutenção e disponibilidade | [Análises e sugestões](TruckYard/tests/TruckYard.Tests/InsightsTests.cs) |
 | Financeiro | Recebimentos simultâneos, virada de ano, margem ponderada, estorno, permissões, auditoria e migração de despesas | [Fretes e recebimentos](TruckYard/tests/TruckYard.Tests/FinanceTests.cs) |
 | Custos | Limites de valores e litros, reenvio simultâneo, comprovantes entre contas, hodômetro, migração e índices ponderados | [Custos de viagem](TruckYard/tests/TruckYard.Tests/CostTests.cs) |
@@ -409,6 +446,12 @@ A suíte xUnit cobre regras de negócio, consultas, transações em SQLite em me
 docker build --target coverage --output type=local,dest=TruckYard/TestResults/coverage .
 ```
 
+A CI executa [npm audit](https://docs.npmjs.com/cli/v11/commands/npm-audit/) e [NuGet Audit](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages) antes da compilação. Verifica dependências diretas e transitivas do frontend, da aplicação e dos testes .NET. Avisos de gravidade alta e crítica e falhas de consulta das fontes interrompem a validação. Para repetir localmente sem reutilizar resultados de auditoria, execute o comando abaixo.
+
+```powershell
+docker build --no-cache-filter audit-ui,audit-dotnet --target dependency-audit --output type=cacheonly .
+```
+
 No GitHub Actions, o resumo da execução mostra a cobertura da suíte xUnit. O artefato `cobertura-xunit` contém o HTML por classe e o XML Cobertura. A medição exclui as migrações geradas pelo EF Core. O roteiro de integração do Docker Compose também verifica a abertura e o encerramento das medições, a previsão e os totais do relatório.
 
 O roteiro de integração cria um administrador com senha aleatória e exige uma instância descartável sem contas. Em PowerShell 7, use um projeto Compose separado. O último comando remove apenas os volumes desse teste.
@@ -441,7 +484,7 @@ O [teste](scripts/test_load.py) cria uma instância temporária com veículos, m
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. No financeiro, registra o frete, recebe em duas parcelas, confere o CSV e estorna uma despesa. Em Análises, verifica o limite de capacidade, repete a busca, abre o veículo sugerido e confere o acesso de leitura. Ao final, restaura uma cópia em outro projeto Compose, confirma o login, verifica o saldo, o resultado e os recebimentos, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. No financeiro, registra o frete, recebe em duas parcelas, confere o CSV e estorna uma despesa. Em Análises, verifica o limite de capacidade, repete a busca, abre o veículo sugerido e confere o acesso de leitura. O teste encerra uma segunda sessão e recupera a conta do gestor. Ao final, valida e restaura uma cópia em outro projeto Compose, confirma o login, recupera a conta administrativa pelo console, altera a senha, verifica o saldo, o resultado e os recebimentos, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
 
 O roteiro também testa a busca rápida pelo teclado, a recuperação do foco ao fechar a janela, os atalhos permitidos ao gestor e a ausência de rolagem horizontal na busca e no histórico em larguras de 320, 390 e 768 pixels.
 
