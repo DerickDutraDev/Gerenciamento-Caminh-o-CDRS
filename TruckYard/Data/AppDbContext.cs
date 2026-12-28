@@ -18,6 +18,8 @@ public class AppDbContext : IdentityUserContext<YardUser>
 
     public DbSet<YardSettings> Settings => Set<YardSettings>();
     public DbSet<YardInterval> Intervals => Set<YardInterval>();
+    public DbSet<Freight> Freights => Set<Freight>();
+    public DbSet<FreightPayment> FreightPayments => Set<FreightPayment>();
     public DbSet<TripExpense> TripExpenses => Set<TripExpense>();
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<Driver> Drivers => Set<Driver>();
@@ -87,7 +89,16 @@ public class AppDbContext : IdentityUserContext<YardUser>
         builder.Entity<MaintenanceRecord>().HasIndex(r => r.TruckId).IsUnique()
             .HasFilter("FinishedAt IS NULL");
         builder.Entity<TripExpense>().HasIndex(e => e.OperationId).IsUnique();
-        builder.Entity<TripExpense>().HasIndex(e => e.Receipt).IsUnique();
+        builder.Entity<TripExpense>().HasIndex(e => e.Receipt).IsUnique().HasFilter("ReversedAt IS NULL");
+        builder.Entity<Freight>().HasKey(f => f.TripId);
+        builder.Entity<Freight>().Property(f => f.TripId).ValueGeneratedNever();
+        builder.Entity<Freight>().HasOne<Trip>().WithOne().HasForeignKey<Freight>(f => f.TripId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Freight>().HasIndex(f => f.DueDate);
+        builder.Entity<FreightPayment>().HasOne<Freight>().WithMany().HasForeignKey(p => p.TripId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<FreightPayment>().HasIndex(p => p.OperationId).IsUnique();
+        builder.Entity<FreightPayment>().HasIndex(p => p.Reference).IsUnique();
         builder.Entity<TripExpense>().HasOne<Trip>().WithMany().HasForeignKey(e => e.TripId)
             .OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Trip>().HasIndex(t => t.DepartedAt);

@@ -27,7 +27,7 @@ public sealed class CostQuery(AppDbContext db)
                     .Count(c => c.Outcome == "Delivered" || c.Outcome == "Partial"),
                 Pending = db.Cargos.Where(c => c.TripId == t.Id && c.TruckId == t.TruckId)
                     .Count(c => c.Outcome == null),
-                Expenses = db.TripExpenses.Where(e => e.TripId == t.Id)
+                Expenses = db.TripExpenses.Where(e => e.TripId == t.Id && e.ReversedAt == null)
                     .Select(e => new { e.Category, e.Amount, e.Liters }).ToList()
             }).ToListAsync(token);
 
@@ -46,9 +46,16 @@ public sealed class CostQuery(AppDbContext db)
         if (trip == null) return null;
         var expenses = await db.TripExpenses.Where(e => e.TripId == tripId)
             .OrderByDescending(e => e.Id)
-            .Select(e => new { e.Id, e.Category, e.Receipt, e.Amount, e.Liters, e.RecordedAt })
+            .Select(e => new { e.Id, e.Category, e.Receipt, e.Amount, e.Liters, e.RecordedAt, e.ReversedAt, e.ReversalReason })
             .ToListAsync(token);
-        return new { Trip = trip, Expenses = expenses, Totals = CostTotals.Calculate([trip.Costs]) };
+        var freight = await db.Freights.AsNoTracking().SingleOrDefaultAsync(f => f.TripId == tripId, token);
+        var payments = await db.FreightPayments.Where(p => p.TripId == tripId)
+            .OrderByDescending(p => p.Id).Select(p => new { p.Id, p.Reference, p.Amount, p.ReceivedAt })
+            .ToListAsync(token);
+        var balance = new TripBalance(freight?.Amount, payments.Sum(p => p.Amount), trip.Costs.Total,
+            trip.CompletedAt.HasValue, freight?.DueDate, YardCalendar.Today);
+        return new { Trip = trip, Expenses = expenses, Totals = CostTotals.Calculate([trip.Costs]),
+            Customer = freight?.Customer, Payments = payments, Balance = balance };
     }, token);
 
     public async Task<object> Report(DateTime from, DateTime until, CancellationToken token)

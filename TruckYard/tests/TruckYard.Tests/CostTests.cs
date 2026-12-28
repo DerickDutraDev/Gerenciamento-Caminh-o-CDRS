@@ -82,20 +82,6 @@ public class CostRuleTests
 
 public class CostTests : ApiTest
 {
-    private async Task<HttpClient> Login(string role)
-    {
-        var account = new { username = "segundo", role, password };
-        (await client.PostAsJsonAsync("/api/admin/users", account)).EnsureSuccessStatusCode();
-        var http = NewClient();
-        await Session(http);
-        (await http.PostAsJsonAsync("/api/session/login", account)).EnsureSuccessStatusCode();
-        await Session(http);
-        return http;
-    }
-
-    private async Task Move(int id, string type) =>
-        (await client.PostAsJsonAsync("/api/movements/" + type, new { truckId = id })).EnsureSuccessStatusCode();
-
     [Fact]
     public async Task RejectsMissingAndReversedPeriodsAndExcludesTheUpperBoundary()
     {

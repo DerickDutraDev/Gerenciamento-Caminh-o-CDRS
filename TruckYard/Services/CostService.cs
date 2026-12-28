@@ -17,8 +17,7 @@ public sealed class CostService(AppDbContext db)
             if (request.OperationId == Guid.Empty) return Invalid("Informe o identificador da operação.");
             var error = TripExpense.Validate(request.Category, request.Amount, request.Liters);
             if (error != null) return Invalid(error);
-            var receipt = string.Join(' ', request.Receipt.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-                .ToUpperInvariant();
+            var receipt = FinancialInput.Normalize(request.Receipt).ToUpperInvariant();
             if (receipt.Length is < 1 or > 100)
                 return Invalid("Identifique o emissor e o comprovante em até 100 caracteres.");
 
@@ -33,9 +32,10 @@ public sealed class CostService(AppDbContext db)
                 if (previous.TripId != tripId || previous.Amount != request.Amount || previous.Receipt != receipt ||
                     previous.Liters != request.Liters || previous.Category != request.Category)
                     return OperationRequest.Reused();
+                if (previous.ReversedAt != null) return Conflict("Esta despesa foi estornada.");
                 return previous;
             }
-            if (await db.TripExpenses.AnyAsync(e => e.Receipt == receipt))
+            if (await db.TripExpenses.AnyAsync(e => e.Receipt == receipt && e.ReversedAt == null))
                 return Conflict("Comprovante já lançado. Confira o emissor e o número do documento.");
 
             await db.Trucks.FindAsync(trip.TruckId);
@@ -45,6 +45,26 @@ public sealed class CostService(AppDbContext db)
                 Receipt = receipt, Amount = request.Amount, Liters = request.Liters, RecordedAt = DateTime.UtcNow
             };
             db.TripExpenses.Add(expense);
+            return expense;
+        });
+
+    public Task<Operation<TripExpense>> Reverse(int tripId, int expenseId, string reason) =>
+        db.ExecuteAsync<TripExpense>(async () =>
+        {
+            reason = reason.Trim();
+            if (reason.Length is < 1 or > 500) return Invalid("Informe o motivo do estorno em até 500 caracteres.");
+            var expense = await db.TripExpenses.SingleOrDefaultAsync(e => e.Id == expenseId && e.TripId == tripId);
+            if (expense == null) return Missing("Despesa não encontrada nesta viagem.");
+            if (expense.ReversedAt.HasValue)
+            {
+                if (expense.ReversalReason == reason) return expense;
+                return Conflict("A despesa já foi estornada com outro motivo.");
+            }
+
+            var trip = await db.Trips.SingleAsync(t => t.Id == tripId);
+            await db.Trucks.FindAsync(trip.TruckId);
+            expense.ReversedAt = DateTime.UtcNow;
+            expense.ReversalReason = reason;
             return expense;
         });
 

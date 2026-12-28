@@ -14,7 +14,7 @@ public sealed partial class YardChanges(RequestDelegate next, IHubContext<YardHu
             !(HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method) ||
               HttpMethods.IsDelete(request.Method))) return;
         if (request.RouteValues["controller"] is not ("Trucks" or "Movements" or "Trips" or
-            "Maintenance" or "Drivers" or "Nfe" or "Cargo" or "Costs")) return;
+            "Maintenance" or "Drivers" or "Nfe" or "Cargo" or "Costs" or "Finance")) return;
 
         try
         {
