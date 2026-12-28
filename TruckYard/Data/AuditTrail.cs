@@ -16,158 +16,22 @@ internal static class AuditTrail
         var trackedTrips = entries.Select(e => e.Entity).OfType<Trip>().ToList();
         var trips = trackedTrips.ToLookup(t => t.TruckId);
         var now = DateTime.UtcNow;
+        var actorId = actor.FindFirstValue(ClaimTypes.NameIdentifier) ?? "";
+        var actorName = actor.Identity?.Name ?? "";
+        var authenticated = actor.Identity?.IsAuthenticated == true;
         var pending = new List<Func<AuditEvent>>();
 
         foreach (var entry in entries.Where(e => e.State != EntityState.Unchanged))
         {
-            var record = new AuditEvent
+            var record = Describe(entry, trips, authenticated);
+            if (record == null) continue;
+            record.OccurredAt = now;
+            record.ActorId = actorId;
+            record.Actor = actorName;
+            if (!authenticated && entry.Entity is YardUser user)
             {
-                ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier) ?? "",
-                Actor = actor.Identity?.Name ?? "",
-                OccurredAt = now
-            };
-            switch (entry.Entity)
-            {
-                case Truck truck:
-                    var truckFields = Changes(entry, nameof(Truck.Plate), nameof(Truck.Model),
-                        nameof(Truck.DriverName), nameof(Truck.DriverId), nameof(Truck.Status), nameof(Truck.IsInYard),
-                        nameof(Truck.CapacityKg), nameof(Truck.OdometerKm), nameof(Truck.NextServiceKm));
-                    if (truckFields.Count == 0) continue;
-                    record.Action = entry.State switch
-                    {
-                        EntityState.Added => "Caminhão cadastrado",
-                        EntityState.Deleted => "Caminhão removido",
-                        _ => "Caminhão alterado"
-                    };
-                    record.Plate = truck.Plate;
-                    if (entry.State == EntityState.Modified && truckFields.ContainsKey(nameof(Truck.Plate)))
-                        record.PreviousPlate = (string?)entry.OriginalValues[nameof(Truck.Plate)];
-                    record.Changes = JsonSerializer.Serialize(truckFields);
-                    break;
-
-                case Driver driver:
-                    record.Action = entry.State == EntityState.Added ? "Motorista cadastrado" : "Motorista alterado";
-                    record.TruckId = driver.Truck?.Id;
-                    record.Account = driver.Name;
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Driver.Name), nameof(Driver.LicenseExpiresOn)));
-                    break;
-
-                case MaintenanceRecord service:
-                    record.TruckId = service.TruckId;
-                    record.Action = service.FinishedAt == null ? "Manutenção iniciada" : "Manutenção concluída";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(MaintenanceRecord.Kind),
-                        nameof(MaintenanceRecord.Description), nameof(MaintenanceRecord.StartKm),
-                        nameof(MaintenanceRecord.EndKm), nameof(MaintenanceRecord.StartedAt),
-                        nameof(MaintenanceRecord.FinishedAt), nameof(MaintenanceRecord.NextServiceKm)));
-                    break;
-
-                case Trip trip:
-                    record.TruckId = trip.TruckId;
-                    record.Reason = trip.Reason;
-                    var fields = Changes(entry, nameof(Trip.Origin), nameof(Trip.Destination), nameof(Trip.DepartedAt),
-                        nameof(Trip.CompletedAt), nameof(Trip.CancelledAt), nameof(Trip.ExpectedReturnAt),
-                        nameof(Trip.EstimatedFromHistory), nameof(Trip.DriverAtDeparture), nameof(Trip.StartKm), nameof(Trip.EndKm));
-                    if (fields.Count == 0) continue;
-                    record.Action = entry.State == EntityState.Added ? "Viagem planejada"
-                        : fields.ContainsKey(nameof(Trip.CancelledAt)) ? "Viagem cancelada"
-                        : fields.ContainsKey(nameof(Trip.CompletedAt)) ? "Viagem concluída"
-                        : fields.ContainsKey(nameof(Trip.DepartedAt)) ? "Viagem iniciada"
-                        : fields.ContainsKey(nameof(Trip.EndKm)) ? "Quilometragem registrada"
-                        : "Previsão alterada";
-                    record.Changes = JsonSerializer.Serialize(fields);
-                    break;
-
-                case TripExpense expense:
-                    record.TripId = expense.TripId;
-                    record.Action = expense.ReversedAt == null ? "Despesa registrada" : "Despesa estornada";
-                    record.Reason = expense.ReversalReason;
-                    var expenseFields = Changes(entry, nameof(TripExpense.Receipt), nameof(TripExpense.Category),
-                        nameof(TripExpense.Amount), nameof(TripExpense.Liters), nameof(TripExpense.ReversedAt));
-                    if (expense.ReversedAt.HasValue)
-                    {
-                        expenseFields["ExpenseId"] = new { after = expense.Id };
-                        expenseFields["Receipt"] = new { after = expense.Receipt };
-                        expenseFields["Amount"] = new { before = expense.Amount, after = 0m };
-                    }
-                    record.Changes = JsonSerializer.Serialize(expenseFields);
-                    break;
-
-                case Freight freight:
-                    record.TripId = freight.TripId;
-                    record.Action = "Frete registrado";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Freight.Customer),
-                        nameof(Freight.Amount), nameof(Freight.DueDate)));
-                    break;
-
-                case FreightPayment payment:
-                    record.TripId = payment.TripId;
-                    record.Action = "Recebimento registrado";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(FreightPayment.Reference),
-                        nameof(FreightPayment.Amount), nameof(FreightPayment.ReceivedAt)));
-                    break;
-
-                case Movement movement:
-                    record.TruckId = movement.TruckId;
-                    record.TripId = trips[movement.TruckId].FirstOrDefault()?.Id;
-                    record.Action = movement.Type == MovementType.Entry ? "Entrada registrada" : "Saída registrada";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Movement.Timestamp), nameof(Movement.Notes)));
-                    break;
-
-                case Cargo cargo:
-                    record.TruckId = cargo.TruckId;
-                    record.TripId = cargo.TripId;
-                    if (entry.State == EntityState.Modified && entry.Property(nameof(Cargo.ReleasedAt)).IsModified)
-                        continue;
-                    record.Action = entry.State == EntityState.Added ? "Carga adicionada" : "Entrega registrada";
-                    record.Reason = cargo.DeliveryReason;
-                    var cargoChanges = Changes(entry, nameof(Cargo.Description), nameof(Cargo.Lot), nameof(Cargo.WeightKg),
-                        nameof(Cargo.Destination), nameof(Cargo.DeliveredKg), nameof(Cargo.Outcome), nameof(Cargo.RecordedAt));
-                    if (entry.State != EntityState.Added)
-                        cargoChanges["CargoId"] = new { after = cargo.Id };
-                    record.Changes = JsonSerializer.Serialize(cargoChanges);
-                    break;
-
-                case Nfe file:
-                    record.TruckId = file.TruckId;
-                    record.TripId = file.TripId;
-                    record.Action = "Documento anexado";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Nfe.FileName), nameof(Nfe.CargoId)));
-                    break;
-
-                case YardSettings:
-                    record.Action = "Unidade alterada";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(YardSettings.Name)));
-                    break;
-
-                case YardUser user:
-                    var access = Changes(entry, nameof(YardUser.Role), nameof(YardUser.Active));
-                    record.Account = user.UserName;
-                    if (entry.State == EntityState.Added)
-                    {
-                        record.Action = "Conta criada";
-                        if (actor.Identity?.IsAuthenticated != true)
-                        {
-                            record.ActorId = user.Id;
-                            record.Actor = user.UserName!;
-                        }
-                    }
-                    else if (access.Count > 0) record.Action = "Acesso alterado";
-                    else if (!Equals(entry.OriginalValues[nameof(YardUser.PasswordHash)], user.PasswordHash))
-                    {
-                        record.Action = "Senha atualizada";
-                        if (actor.Identity?.IsAuthenticated != true)
-                        {
-                            record.ActorId = user.Id;
-                            record.Actor = user.UserName!;
-                            record.Action = "Senha recuperada";
-                        }
-                    }
-                    else continue;
-                    record.Changes = JsonSerializer.Serialize(access);
-                    break;
-
-                default:
-                    continue;
+                record.ActorId = user.Id;
+                record.Actor = user.UserName!;
             }
 
             if (record.TruckId == null && record.TripId is int tripId)
@@ -186,6 +50,149 @@ internal static class AuditTrail
         }
         return pending;
     }
+
+    private static AuditEvent? Describe(EntityEntry entry, ILookup<int, Trip> trips, bool authenticated) =>
+        entry.Entity switch
+        {
+            Truck truck => Vehicle(entry, truck),
+            Driver driver => new AuditEvent
+            {
+                Action = entry.State == EntityState.Added ? "Motorista cadastrado" : "Motorista alterado",
+                TruckId = driver.Truck?.Id, Account = driver.Name,
+                Changes = Fields(entry, nameof(Driver.Name), nameof(Driver.LicenseExpiresOn))
+            },
+            MaintenanceRecord service => new AuditEvent
+            {
+                TruckId = service.TruckId,
+                Action = service.FinishedAt == null ? "Manutenção iniciada" : "Manutenção concluída",
+                Changes = Fields(entry, nameof(MaintenanceRecord.Kind), nameof(MaintenanceRecord.Description),
+                    nameof(MaintenanceRecord.StartKm), nameof(MaintenanceRecord.EndKm), nameof(MaintenanceRecord.StartedAt),
+                    nameof(MaintenanceRecord.FinishedAt), nameof(MaintenanceRecord.NextServiceKm))
+            },
+            Trip trip => Journey(entry, trip),
+            TripExpense expense => Expense(entry, expense),
+            Freight freight => new AuditEvent
+            {
+                TripId = freight.TripId, Action = "Frete registrado",
+                Changes = Fields(entry, nameof(Freight.Customer), nameof(Freight.Amount), nameof(Freight.DueDate))
+            },
+            FreightPayment payment => new AuditEvent
+            {
+                TripId = payment.TripId, Action = "Recebimento registrado",
+                Changes = Fields(entry, nameof(FreightPayment.Reference), nameof(FreightPayment.Amount),
+                    nameof(FreightPayment.ReceivedAt))
+            },
+            Movement movement => new AuditEvent
+            {
+                TruckId = movement.TruckId, TripId = trips[movement.TruckId].FirstOrDefault()?.Id,
+                Action = movement.Type == MovementType.Entry ? "Entrada registrada" : "Saída registrada",
+                Changes = Fields(entry, nameof(Movement.Timestamp), nameof(Movement.Notes))
+            },
+            Cargo cargo => Load(entry, cargo),
+            Nfe file => new AuditEvent
+            {
+                TruckId = file.TruckId, TripId = file.TripId, Action = "Documento anexado",
+                Changes = Fields(entry, nameof(Nfe.FileName), nameof(Nfe.CargoId))
+            },
+            YardSettings => new AuditEvent
+            {
+                Action = "Unidade alterada", Changes = Fields(entry, nameof(YardSettings.Name))
+            },
+            YardUser user => Account(entry, user, authenticated),
+            _ => null
+        };
+
+    private static AuditEvent? Account(EntityEntry entry, YardUser user, bool authenticated)
+    {
+        var access = Changes(entry, nameof(YardUser.Role), nameof(YardUser.Active));
+        var action = entry.State switch
+        {
+            EntityState.Added => "Conta criada",
+            _ when access.Count > 0 => "Acesso alterado",
+            _ when !Equals(entry.OriginalValues[nameof(YardUser.PasswordHash)], user.PasswordHash) =>
+                authenticated ? "Senha atualizada" : "Senha recuperada",
+            _ => null
+        };
+        if (action == null) return null;
+        return new AuditEvent { Account = user.UserName, Action = action, Changes = JsonSerializer.Serialize(access) };
+    }
+
+    private static AuditEvent? Vehicle(EntityEntry entry, Truck truck)
+    {
+        var record = new AuditEvent();
+        var truckFields = Changes(entry, nameof(Truck.Plate), nameof(Truck.Model),
+            nameof(Truck.DriverName), nameof(Truck.DriverId), nameof(Truck.Status), nameof(Truck.IsInYard),
+            nameof(Truck.CapacityKg), nameof(Truck.OdometerKm), nameof(Truck.NextServiceKm));
+        if (truckFields.Count == 0) return null;
+        record.Action = entry.State switch
+        {
+            EntityState.Added => "Caminhão cadastrado",
+            EntityState.Deleted => "Caminhão removido",
+            _ => "Caminhão alterado"
+        };
+        record.Plate = truck.Plate;
+        if (entry.State == EntityState.Modified && truckFields.ContainsKey(nameof(Truck.Plate)))
+            record.PreviousPlate = (string?)entry.OriginalValues[nameof(Truck.Plate)];
+        record.Changes = JsonSerializer.Serialize(truckFields);
+        return record;
+    }
+
+    private static AuditEvent? Journey(EntityEntry entry, Trip trip)
+    {
+        var record = new AuditEvent();
+        record.TruckId = trip.TruckId;
+        record.Reason = trip.Reason;
+        var fields = Changes(entry, nameof(Trip.Origin), nameof(Trip.Destination), nameof(Trip.DepartedAt),
+            nameof(Trip.CompletedAt), nameof(Trip.CancelledAt), nameof(Trip.ExpectedReturnAt),
+            nameof(Trip.EstimatedFromHistory), nameof(Trip.DriverAtDeparture), nameof(Trip.StartKm), nameof(Trip.EndKm));
+        if (fields.Count == 0) return null;
+        record.Action = entry.State == EntityState.Added ? "Viagem planejada"
+            : fields.ContainsKey(nameof(Trip.CancelledAt)) ? "Viagem cancelada"
+            : fields.ContainsKey(nameof(Trip.CompletedAt)) ? "Viagem concluída"
+            : fields.ContainsKey(nameof(Trip.DepartedAt)) ? "Viagem iniciada"
+            : fields.ContainsKey(nameof(Trip.EndKm)) ? "Quilometragem registrada"
+            : "Previsão alterada";
+        record.Changes = JsonSerializer.Serialize(fields);
+        return record;
+    }
+
+    private static AuditEvent Expense(EntityEntry entry, TripExpense expense)
+    {
+        var record = new AuditEvent();
+        record.TripId = expense.TripId;
+        record.Action = expense.ReversedAt == null ? "Despesa registrada" : "Despesa estornada";
+        record.Reason = expense.ReversalReason;
+        var expenseFields = Changes(entry, nameof(TripExpense.Receipt), nameof(TripExpense.Category),
+            nameof(TripExpense.Amount), nameof(TripExpense.Liters), nameof(TripExpense.ReversedAt));
+        if (expense.ReversedAt.HasValue)
+        {
+            expenseFields["ExpenseId"] = new { after = expense.Id };
+            expenseFields["Receipt"] = new { after = expense.Receipt };
+            expenseFields["Amount"] = new { before = expense.Amount, after = 0m };
+        }
+        record.Changes = JsonSerializer.Serialize(expenseFields);
+        return record;
+    }
+
+    private static AuditEvent? Load(EntityEntry entry, Cargo cargo)
+    {
+        var record = new AuditEvent();
+        record.TruckId = cargo.TruckId;
+        record.TripId = cargo.TripId;
+        if (entry.State == EntityState.Modified && entry.Property(nameof(Cargo.ReleasedAt)).IsModified)
+            return null;
+        record.Action = entry.State == EntityState.Added ? "Carga adicionada" : "Entrega registrada";
+        record.Reason = cargo.DeliveryReason;
+        var cargoChanges = Changes(entry, nameof(Cargo.Description), nameof(Cargo.Lot), nameof(Cargo.WeightKg),
+            nameof(Cargo.Destination), nameof(Cargo.DeliveredKg), nameof(Cargo.Outcome), nameof(Cargo.RecordedAt));
+        if (entry.State != EntityState.Added)
+            cargoChanges["CargoId"] = new { after = cargo.Id };
+        record.Changes = JsonSerializer.Serialize(cargoChanges);
+        return record;
+    }
+
+    private static string Fields(EntityEntry entry, params string[] names) =>
+        JsonSerializer.Serialize(Changes(entry, names));
 
     private static Dictionary<string, object> Changes(EntityEntry entry, params string[] names)
     {
