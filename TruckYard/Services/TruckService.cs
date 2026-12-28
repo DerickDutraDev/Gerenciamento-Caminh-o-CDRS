@@ -68,20 +68,23 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
 
     public Task<Operation<Truck>> Delete(int id) => db.ExecuteAsync<Truck>(async () =>
     {
-        var truck = await db.Trucks.FindAsync(id);
-        if (truck == null) return Missing();
+        var state = await db.Trucks.Where(t => t.Id == id).Select(t => new
+        {
+            Truck = t,
+            Movements = t.Movements.Any(),
+            Trips = db.Trips.Any(v => v.TruckId == t.Id),
+            DocumentsOrLoads = t.Cargos.Any() || t.NFes.Any(),
+            Maintenance = db.Maintenance.Any(m => m.TruckId == t.Id)
+        }).SingleOrDefaultAsync();
 
-        if (await db.Movements.AnyAsync(m => m.TruckId == id))
-            return Conflict("O caminhão possui histórico de movimentações.");
-
-        if (await db.Trips.AnyAsync(trip => trip.TruckId == id))
-            return Conflict("O caminhão possui histórico de viagens.");
-
-        if (await db.Cargos.AnyAsync(c => c.TruckId == id) || await db.Nfes.AnyAsync(n => n.TruckId == id))
-            return Conflict("O caminhão possui cargas ou notas fiscais vinculadas.");
-
-        if (truck.Status == TruckStatus.InTransit || await db.Maintenance.AnyAsync(m => m.TruckId == id))
+        if (state == null) return Missing();
+        if (state.Movements) return Conflict("O caminhão possui histórico de movimentações.");
+        if (state.Trips) return Conflict("O caminhão possui histórico de viagens.");
+        if (state.DocumentsOrLoads) return Conflict("O caminhão possui cargas ou notas fiscais vinculadas.");
+        var truck = state.Truck;
+        if (truck.Status == TruckStatus.InTransit || state.Maintenance)
             return Conflict("Não é possível remover um caminhão em trânsito ou com histórico de manutenção.");
+
         db.Trucks.Remove(truck);
         return truck;
     });

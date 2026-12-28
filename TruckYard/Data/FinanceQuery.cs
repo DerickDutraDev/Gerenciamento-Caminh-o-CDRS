@@ -23,7 +23,7 @@ public sealed class FinanceQuery(AppDbContext db)
                 t.Origin, t.Destination, t.DepartedAt!.Value, f == null ? null : f.Customer,
                 new TripBalance(f == null ? null : f.Amount,
                     db.FreightPayments.Where(p => p.TripId == t.Id).Sum(p => p.Amount),
-                    db.TripExpenses.Where(e => e.TripId == t.Id && e.ReversedAt == null).Sum(e => e.Amount),
+                    db.ActiveExpenses.Where(e => e.TripId == t.Id).Sum(e => e.Amount),
                     t.CompletedAt != null, f == null ? null : f.DueDate, today)))
             .ToListAsync(token);
     }
@@ -42,7 +42,7 @@ public sealed class FinanceQuery(AppDbContext db)
         {
             TruckId = g.Key, g.First().Plate, Totals = Summarize(g)
         }).OrderBy(g => g.Totals.Profit == null).ThenBy(g => g.Totals.Profit);
-        var routes = trips.GroupBy(t => (t.Origin.Trim().ToUpperInvariant(), t.Destination.Trim().ToUpperInvariant()))
+        var routes = trips.GroupBy(t => Trip.RouteKey(t.Origin, t.Destination))
             .Select(g => new { g.First().Origin, g.First().Destination, Totals = Summarize(g) })
             .OrderBy(g => g.Totals.Profit == null).ThenBy(g => g.Totals.Profit);
         return new { Year = year, Totals = Summarize(trips), Trips = trips, Monthly = monthly,

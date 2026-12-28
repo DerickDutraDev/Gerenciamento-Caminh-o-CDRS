@@ -4,6 +4,7 @@ import { get } from '../api';
 import { money, route } from '../costs/model';
 import { localTime, number, percent } from '../format';
 import { Refresh, Search, useQuery } from '../shared';
+import { usePagedSearch } from '../usePagedSearch';
 import { Pagination } from '../yard/Pagination';
 import { countTrips, punctuality, type InsightsReport, type Deviation } from './model';
 import Planner from './Planner';
@@ -24,30 +25,19 @@ function Listing<T>({
   render: (row: T) => ReactNode;
   empty: string;
 }) {
-  const [q, filter] = useState('');
-  const [page, change] = useState(1);
-  const normalized = (v: string) => v.trim().toLowerCase().replaceAll('-', '');
-  const filtered = rows.filter((row) => normalized(find(row)).includes(normalized(q)));
-  const current = Math.min(page, Math.max(1, Math.ceil(filtered.length / 10)));
+  const { search, filter, visible, pagination } = usePagedSearch(rows, find, 10);
   return (
     <section className="box analysis-list">
       <div className="list-heading">
         <h2>{title}</h2>
-        {(rows.length > 5 || q) && (
-          <Search
-            placeholder="Filtrar lista"
-            value={q}
-            onChange={(v) => {
-              filter(v);
-              change(1);
-            }}
-          />
+        {(rows.length > 5 || search) && (
+          <Search value={search} placeholder="Filtrar lista" onChange={filter} />
         )}
       </div>
       <p>{note}</p>
-      <Pagination page={current} size={10} total={filtered.length} change={change} />
-      {filtered.slice((current - 1) * 10, current * 10).map(render)}
-      {!filtered.length && <p className="empty">{q ? 'Nenhum resultado neste filtro.' : empty}</p>}
+      <Pagination {...pagination} />
+      {visible.map(render)}
+      {!visible.length && <p className="empty">{search ? 'Nenhum resultado neste filtro.' : empty}</p>}
     </section>
   );
 }

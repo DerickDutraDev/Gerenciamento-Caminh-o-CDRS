@@ -3,46 +3,54 @@ import { Link, useSearchParams } from 'react-router';
 import { get } from '../api';
 import { localTime, number, period, preset } from '../format';
 import { fields, Refresh, Search, useQuery } from '../shared';
+import { usePagedSearch } from '../usePagedSearch';
 import { Pagination } from '../yard/Pagination';
 import { tabs, type Tab, type Report, money, route, efficiency, exportCosts } from './model';
 import { Summary } from './Summary';
 import TripLedger from './TripLedger';
 import '../styles/costs.css';
 
+interface CostRow {
+  key: number;
+  title: string;
+  note: string;
+  to: string | null;
+  values: string[];
+}
+
+function costRows(data: Report, tab: Tab, dates: string): CostRow[] {
+  return tab === 'trips'
+    ? data.trips.map((t) => ({
+        key: t.id,
+        title: t.plate + ' · #' + t.id,
+        note: route(t) + ' · ' + localTime(t.departedAt),
+        to: '/custos.html?' + dates + '&trip=' + t.id,
+        values: [
+          t.completedAt ? 'Concluída' : 'Em trânsito',
+          t.costs.distanceKm != null ? number.format(t.costs.distanceKm) + ' km' : '—',
+          money(t.costs.total),
+        ],
+      }))
+    : (tab === 'vehicles'
+        ? data.vehicles.map((v) => ({ name: v.plate + ' · #' + v.truckId, totals: v.totals }))
+        : data.routes.map((r) => ({ name: route(r), totals: r.totals }))
+      ).map(({ name, totals: t }, index) => ({
+        key: index,
+        title: name,
+        note:
+          t.trips +
+          (t.trips === 1 ? ' viagem' : ' viagens') +
+          ' · ' +
+          (t.distanceKm ? number.format(t.distanceKm) + ' km' : 'Sem distância registrada'),
+        to: null,
+        values: [efficiency(t.kmPerLiter), money(t.costPerKm), money(t.costPerDelivery), money(t.total)],
+      }));
+}
+
 function Listing({ data, dates }: { data: Report; dates: string }) {
   const [tab, select] = useState<Tab>('trips');
-  const [search, filter] = useState('');
-  const [page, change] = useState(1);
-  const all =
-    tab === 'trips'
-      ? data.trips.map((t) => ({
-          key: t.id,
-          title: t.plate + ' · #' + t.id,
-          note: route(t) + ' · ' + localTime(t.departedAt),
-          to: '/custos.html?' + dates + '&trip=' + t.id,
-          values: [
-            t.completedAt ? 'Concluída' : 'Em trânsito',
-            t.costs.distanceKm != null ? number.format(t.costs.distanceKm) + ' km' : '—',
-            money(t.costs.total),
-          ],
-        }))
-      : (tab === 'vehicles'
-          ? data.vehicles.map((v) => ({ name: v.plate + ' · #' + v.truckId, totals: v.totals }))
-          : data.routes.map((r) => ({ name: route(r), totals: r.totals }))
-        ).map(({ name, totals: t }, index) => ({
-          key: index,
-          title: name,
-          note:
-            t.trips +
-            (t.trips === 1 ? ' viagem' : ' viagens') +
-            ' · ' +
-            (t.distanceKm ? number.format(t.distanceKm) + ' km' : 'Sem distância registrada'),
-          to: null,
-          values: [efficiency(t.kmPerLiter), money(t.costPerKm), money(t.costPerDelivery), money(t.total)],
-        }));
-  const term = search.toLowerCase().replaceAll('-', '').trim();
-  const rows = all.filter((r) => (r.title + ' ' + r.note).toLowerCase().replaceAll('-', '').includes(term));
-  const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 20)));
+  const all = costRows(data, tab, dates);
+  const { search, filter, visible, pagination } = usePagedSearch(all, (r) => r.title + ' ' + r.note, 20);
   const headings =
     tab === 'trips'
       ? ['Situação', 'Distância', 'Custo total']
@@ -59,21 +67,13 @@ function Listing({ data, dates }: { data: Report; dates: string }) {
               onClick={() => {
                 select(key as Tab);
                 filter('');
-                change(1);
               }}
             >
               {title}
             </button>
           ))}
         </div>
-        <Search
-          value={search}
-          placeholder="Filtrar lista"
-          onChange={(value) => {
-            filter(value);
-            change(1);
-          }}
-        />
+        <Search value={search} placeholder="Filtrar lista" onChange={filter} />
         <button
           className="secondary"
           disabled={!all.length}
@@ -85,7 +85,7 @@ function Listing({ data, dates }: { data: Report; dates: string }) {
           Exportar período em CSV
         </button>
       </div>
-      <Pagination page={current} size={20} total={rows.length} change={change} />
+      <Pagination {...pagination} />
       <div className="cost-table" data-view={tab}>
         <div className="cost-row cost-head" aria-hidden="true">
           <span>{tabs[tab]}</span>
@@ -93,7 +93,7 @@ function Listing({ data, dates }: { data: Report; dates: string }) {
             <span key={h}>{h}</span>
           ))}
         </div>
-        {rows.slice((current - 1) * 20, current * 20).map((row) => (
+        {visible.map((row) => (
           <div key={tab + row.key} className="cost-row">
             <div>
               {row.to ? <Link to={row.to}>{row.title} →</Link> : <strong>{row.title}</strong>}
@@ -107,9 +107,9 @@ function Listing({ data, dates }: { data: Report; dates: string }) {
             ))}
           </div>
         ))}
-        {!rows.length && (
+        {!visible.length && (
           <p className="empty">
-            {term ? 'Nenhum resultado neste filtro.' : 'Nenhuma viagem com saída no período.'}
+            {search ? 'Nenhum resultado neste filtro.' : 'Nenhuma viagem com saída no período.'}
           </p>
         )}
       </div>

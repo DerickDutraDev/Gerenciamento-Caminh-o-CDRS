@@ -21,7 +21,7 @@ COPY frontend/ .
 RUN npm run build
 
 FROM frontend AS frontend-tests
-RUN npm test
+RUN npm run format:check && npm test
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

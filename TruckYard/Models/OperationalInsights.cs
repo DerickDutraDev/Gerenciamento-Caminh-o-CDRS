@@ -5,7 +5,7 @@ public sealed record HistoricalTrip(int Id, int TruckId, string Plate, int? Driv
     int? DistanceKm, decimal Liters, decimal Costs, decimal? Freight)
 {
     public (string Origin, string Destination) Route =>
-        (Origin.Trim().ToUpperInvariant(), Destination.Trim().ToUpperInvariant());
+        Trip.RouteKey(Origin, Destination);
 
     public decimal? LitersPer100Km => DistanceKm > 0 && Liters > 0 ? Liters * 100 / DistanceKm : null;
     public bool HasResult => Costs > 0 && Freight > 0;

@@ -1,12 +1,14 @@
 namespace TruckYard.Models;
 
+public sealed record RouteSample(int TruckId, int? DistanceKm, decimal Costs);
+
 public sealed record TruckSuggestion(int TruckId, string Plate, string Model, string Driver, decimal CapacityKg,
     int RemainingKm, bool ServiceSoon, int RouteTrips, Sample Costs)
 {
-    public static List<TruckSuggestion> Rank(IEnumerable<Truck> available, IReadOnlyList<HistoricalTrip> route,
+    public static List<TruckSuggestion> Rank(IEnumerable<Truck> available, IReadOnlyList<RouteSample> newestFirst,
         decimal weightKg, decimal? distanceKm, DateOnly today)
     {
-        var history = route.OrderByDescending(t => t.Return).ThenByDescending(t => t.Id).ToLookup(t => t.TruckId);
+        var history = newestFirst.ToLookup(t => t.TruckId);
         var matches = new List<TruckSuggestion>();
         foreach (var truck in available)
         {

@@ -1,4 +1,4 @@
-"""Compara a visão completa e a consulta paginada em um contêiner descartável."""
+"""Mede consultas da frota ou sugestões de caminhões em um contêiner descartável."""
 import argparse
 import http.cookiejar
 import json
@@ -59,8 +59,38 @@ def seed(path, count):
                       FROM Trucks WHERE Status = 4""")
 
 
+def seed_routes(path, count):
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("PRAGMA foreign_keys = ON")
+        for truck in range(1, count + 1):
+            plate = f"TY{truck:06}"
+            driver = f"Motorista {truck}"
+            db.execute("INSERT INTO Drivers (Id, Name, LicenseExpiresOn) VALUES (?, ?, date('now', '+90 days'))",
+                       (truck, driver))
+            db.execute("""INSERT INTO Trucks (Id, Plate, Model, DriverId, DriverName, CapacityKg, Status,
+                          IsInYard, OdometerKm, NextServiceKm, LastUpdate)
+                          VALUES (?, ?, 'Volvo', ?, ?, 12000, 1, 1, 10000, 15000, datetime('now'))""",
+                       (truck, plate, truck, driver))
+            for week in range(10):
+                trip = (truck - 1) * 10 + week + 1
+                day = f"-{100 - 7 * week} days"
+                db.execute("""INSERT INTO Trips (Id, TruckId, Origin, Destination, DriverAtDeparture, DepartedAt,
+                              CompletedAt, EstimatedFromHistory, StartKm, EndKm)
+                              VALUES (?, ?, 'Campinas', ?, ?, datetime('now', ?), datetime('now', ?, '+10 hours'),
+                                      0, 0, 300)""", (trip, truck, f"Santos {truck % 20}", driver, day, day))
+                db.execute("""INSERT INTO Movements (TruckId, TripId, DriverName, DriverId, Plate, Timestamp, Type)
+                              VALUES (?, ?, ?, ?, ?, datetime('now', ?), 1)""", (truck, trip, driver, truck, plate, day))
+                db.execute("""INSERT INTO TripExpenses (TripId, OperationId, Category, Receipt, Amount, Liters, RecordedAt)
+                              VALUES (?, ?, 'Fuel', ?, ?, ?, datetime('now', ?))""",
+                           (trip, str(uuid4()), f"POSTO {trip}", 1500 if week == 9 else 1000,
+                            140 if week == 9 else 100, day))
+                db.execute("""INSERT INTO Freights (TripId, Customer, Amount, DueDate, RecordedAt)
+                              VALUES (?, 'Central', 1300, date('now', ?, '+15 days'), datetime('now', ?))""",
+                           (trip, day, day))
+
+
 @contextmanager
-def server(count):
+def server(count, populate=seed):
     name = "truckyard-load-" + uuid4().hex
     with TemporaryDirectory() as tmp:
         docker("build", "-q", "-t", name, str(Path(__file__).resolve().parents[1]))
@@ -71,7 +101,7 @@ def server(count):
                    "--mount", f"type=bind,source={tmp},target=/app/data", name)
             wait_for_app(docker("port", name, "8080/tcp"))
             docker("stop", name)
-            seed(Path(tmp) / "load.db", count)
+            populate(Path(tmp) / "load.db", count)
             docker("start", name)
             url = wait_for_app(docker("port", name, "8080/tcp"))
             cookies = http.cookiejar.CookieJar()
@@ -91,15 +121,32 @@ def server(count):
             docker("image", "rm", name)
 
 
-def measure(url, headers, path, requests, workers, expected):
+def validate_suggestions(data):
+    matches = data["matches"]
+    if [m["truckId"] for m in matches] != [1, 21, 41] or data["distance"]["median"] != 300 or any(
+        m["routeTrips"] != 10 or m["costs"]["median"] != 1000 for m in matches
+    ):
+        raise AssertionError("Ordem, histórico ou medianas das sugestões divergentes")
+    return matches
+
+
+def validate_page(data):
+    if isinstance(data, list):
+        return data
+    if data["total"] < len(data["items"]):
+        raise AssertionError("Total inferior à quantidade de itens da página")
+    return data["items"]
+
+
+def measure(url, headers, path, requests, workers, expected, validate=validate_page):
     def fetch(_):
         start = time.perf_counter()
         with urlopen(Request(url + path, headers=headers), timeout=60) as response:
             payload = response.read()
         elapsed = (time.perf_counter() - start) * 1000
         data = json.loads(payload)
-        items = data if isinstance(data, list) else data["items"]
-        if len(items) != expected or (isinstance(data, dict) and data["total"] < expected):
+        items = validate(data)
+        if len(items) != expected:
             raise AssertionError(f"{path} retornou {len(items)} registros")
         return elapsed, len(payload)
 
@@ -114,14 +161,21 @@ def measure(url, headers, path, requests, workers, expected):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--trucks", type=int, default=5000)
+    parser.add_argument("--suggestions", action="store_true", help="Simula dez viagens por veículo em vinte rotas")
+    parser.add_argument("--trucks", type=int)
     parser.add_argument("--requests", type=int, default=30)
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
+    if args.trucks is None:
+        args.trucks = 200 if args.suggestions else 5000
     if not (100 <= args.trucks <= 100000 and 1 <= args.requests <= 1000 and 1 <= args.workers <= 32):
         parser.error("Use 100–100000 veículos, 1–1000 consultas e 1–32 clientes.")
-    with server(args.trucks) as (url, headers):
+    with server(args.trucks, seed_routes if args.suggestions else seed) as (url, headers):
         print(f"{args.trucks} veículos, {args.requests} consultas por cenário, {args.workers} clientes")
+        if args.suggestions:
+            measure(url, headers, "insights/suggestions?weightKg=12000&tripId=1",
+                    args.requests, args.workers, 3, validate_suggestions)
+            raise SystemExit(0)
         for path, expected in [("trucks/overview", args.trucks), ("trucks/page", 25),
                                ("trucks/page?scope=yard", 25), ("trucks/page?q=TY-000023", 1),
                                ("operations/pending", 20), ("operations/search?q=Santos", 20),

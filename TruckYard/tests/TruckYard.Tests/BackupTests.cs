@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using TruckYard.Services;
 
 namespace TruckYard.Tests;
@@ -23,6 +24,57 @@ public class BackupTests : ApiTest
         using var upload = await client.PostAsync(url, form);
         upload.EnsureSuccessStatusCode();
         return Path.GetFileName(Assert.Single(Directory.GetFiles(Path.Combine(root.FullName, "uploads"))));
+    }
+
+    [Fact]
+    public async Task CommandsVerifyAndRestoreTheSnapshotAndRefuseToOverwrite()
+    {
+        var file = await Attach();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, BackupCommands.Run(Source, ["backup"], output, error));
+        var path = output.ToString().Trim();
+        Assert.Equal(0, BackupCommands.Run(Source, ["verify", path], output, error));
+        Assert.Contains("Anexos: 1", output.ToString());
+        Assert.Equal(0, BackupCommands.Run(Target, ["restore", path], output, error));
+        Assert.Empty(error.ToString());
+        Assert.Equal(1, BackupCommands.Run(Target, ["restore", path], output, error));
+        Assert.Contains("vazios", error.ToString());
+        Assert.Equal("Comprovante", await File.ReadAllTextAsync(Path.Combine(Restored, "uploads", file)));
+    }
+
+    [Fact]
+    public void MissingArgumentDoesNotCreateAnyFiles()
+    {
+        using var error = new StringWriter();
+        Assert.Equal(1, BackupCommands.Run(Source, ["verify"], TextWriter.Null, error));
+        Assert.Contains("verify <diretório>", error.ToString());
+        Assert.False(Directory.Exists(Archives));
+    }
+
+    [Theory]
+    [InlineData(false, "verified", LogLevel.Information)]
+    [InlineData(true, "failed", LogLevel.Error)]
+    public async Task WorkerReportsIntegrityAndKeepsRunning(bool corrupt, string status, LogLevel level)
+    {
+        var file = await Attach();
+        if (corrupt) await File.WriteAllTextAsync(Path.Combine(root.FullName, "uploads", file), "Alterado");
+        var store = Source;
+        var log = new TestLogger<DailyBackup>();
+        using var worker = new DailyBackup(store, log);
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            var entry = await log.Entry.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(level, entry.Level);
+            Assert.Equal(status, store.State.Status);
+            Assert.False(worker.ExecuteTask!.IsCompleted);
+            if (corrupt) Assert.Empty(Directory.EnumerateDirectories(Archives));
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
     }
 
     [Fact]

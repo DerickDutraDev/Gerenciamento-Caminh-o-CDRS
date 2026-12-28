@@ -21,6 +21,11 @@ public class Trip
     public DateTime? CancelledAt { get; private set; }
     internal string? Reason { get; private set; }
 
+    public static (string Origin, string Destination) RouteKey(string origin, string destination) =>
+        (StopKey(origin), StopKey(destination));
+
+    public static string StopKey(string stop) => stop.Trim().ToUpperInvariant();
+
     public static bool MatchesExpected(int? expectedId, int? openId) =>
         !expectedId.HasValue || expectedId == (openId ?? 0);
 

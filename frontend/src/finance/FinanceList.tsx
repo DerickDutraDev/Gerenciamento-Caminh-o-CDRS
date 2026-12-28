@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { localTime, percent } from '../format';
 import { money, route } from '../costs/model';
 import { Search } from '../shared';
+import { usePagedSearch } from '../usePagedSearch';
 import { Pagination } from '../yard/Pagination';
 import { downloadCsv } from '../reports/csv';
 import { collectionState, due, months, type Report, type Line, tabs, type Tab } from './model';
@@ -75,26 +75,15 @@ function Listing<T>({
   title: (item: T) => string;
   render: (item: T) => React.ReactNode;
 }) {
-  const [search, filter] = useState('');
-  const [page, change] = useState(1);
-  const normalize = (v: string) => v.toLowerCase().replaceAll('-', '').trim();
-  const rows = items.filter((item) => normalize(title(item)).includes(normalize(search)));
-  const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 20)));
+  const { search, filter, visible, pagination } = usePagedSearch(items, title, 20);
   return (
     <>
       {(items.length > 12 || search) && (
-        <Search
-          value={search}
-          placeholder="Filtrar lista"
-          onChange={(v) => {
-            filter(v);
-            change(1);
-          }}
-        />
+        <Search value={search} placeholder="Filtrar lista" onChange={filter} />
       )}
-      <Pagination page={current} size={20} total={rows.length} change={change} />
-      {rows.slice((current - 1) * 20, current * 20).map(render)}
-      {!rows.length && (
+      <Pagination {...pagination} />
+      {visible.map(render)}
+      {!visible.length && (
         <p className="empty">{search ? 'Nenhum resultado neste filtro.' : 'Nenhuma viagem nesta seleção.'}</p>
       )}
     </>

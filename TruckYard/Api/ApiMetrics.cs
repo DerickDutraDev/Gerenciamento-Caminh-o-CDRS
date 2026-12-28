@@ -48,10 +48,6 @@ public sealed partial class MeasureApi(RequestDelegate next, ApiMetrics metrics,
         try
         {
             await next(context);
-            var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            var status = context.Response.StatusCode;
-            metrics.Record(status, elapsed);
-            if (status >= 400 || elapsed >= 500) Report(context, status, elapsed);
         }
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
@@ -59,15 +55,18 @@ public sealed partial class MeasureApi(RequestDelegate next, ApiMetrics metrics,
         }
         catch
         {
-            var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            metrics.Record(500, elapsed);
-            Report(context, 500, elapsed);
+            Record(context, 500, start);
             throw;
         }
+        Record(context, context.Response.StatusCode, start);
     }
 
-    private void Report(HttpContext context, int status, double elapsed)
+    private void Record(HttpContext context, int status, long start)
     {
+        var elapsed = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        metrics.Record(status, elapsed);
+        if (status < 400 && elapsed < 500) return;
+
         var route = (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? "unknown";
         RequestEvent(logger, status >= 500 ? LogLevel.Error : LogLevel.Warning, context.TraceIdentifier,
             context.Request.Method, route, status, (long)elapsed);

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "format:check": "prettier --check --end-of-line auto \"src/**/*.{ts,tsx}\"",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
     "test": "vitest run"
