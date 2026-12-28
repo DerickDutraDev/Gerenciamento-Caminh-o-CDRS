@@ -49,6 +49,20 @@ public abstract class ApiTest : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<Trip>())!;
     }
 
+    protected async Task<HttpClient> Login(string role)
+    {
+        var account = new { username = "segundo", role, password };
+        (await client.PostAsJsonAsync("/api/admin/users", account)).EnsureSuccessStatusCode();
+        var http = NewClient();
+        await Session(http);
+        (await http.PostAsJsonAsync("/api/session/login", account)).EnsureSuccessStatusCode();
+        await Session(http);
+        return http;
+    }
+
+    protected async Task Move(int id, string type) =>
+        (await client.PostAsJsonAsync("/api/movements/" + type, new { truckId = id })).EnsureSuccessStatusCode();
+
     protected HttpClient NewClient() =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 

@@ -6,6 +6,8 @@ using TruckYard.Services;
 
 namespace TruckYard.Controllers;
 
+public sealed record ReverseExpense(string Reason);
+
 [ApiController]
 [Authorize]
 [Route("api/costs")]
@@ -30,6 +32,11 @@ public class CostsController(CostQuery query, CostService service) : ControllerB
     [HttpPost("{tripId:int}/expenses")]
     public Task<IActionResult> Add(int tripId, ExpenseRequest request) =>
         service.Add(tripId, request).Respond(e => Ok(new { e.Id }));
+
+    [Authorize(Policy = "Admin")]
+    [HttpPut("{tripId:int}/expenses/{expenseId:int}/reversal")]
+    public Task<IActionResult> Reverse(int tripId, int expenseId, ReverseExpense request) =>
+        service.Reverse(tripId, expenseId, request.Reason).Respond(_ => NoContent());
 
     [Authorize(Policy = "Operate")]
     [HttpPut("{tripId:int}/distance")]

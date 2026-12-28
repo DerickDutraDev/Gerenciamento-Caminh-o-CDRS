@@ -36,7 +36,8 @@ function format(field: string, value: Value) {
   if (field === 'Category') return categories[value as Category] || value;
   if (field === 'Amount') return money(Number(value));
   if (field === 'Status') return statuses[value as Status] || value;
-  if (field === 'LicenseExpiresOn') return String(value).split('-').reverse().join('/');
+  if (field === 'LicenseExpiresOn' || field === 'DueDate')
+    return String(value).split('-').reverse().join('/');
   if (field.endsWith('At') || field === 'Timestamp') return dateTime(String(value));
   return value;
 }

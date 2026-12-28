@@ -14,6 +14,5 @@ public class Driver
         return expiration <= today.AddDays(30) ? "Expiring" : "Valid";
     }
 
-    private static readonly TimeZoneInfo YardZone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
-    public static DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, YardZone));
+    public static DateOnly Today => YardCalendar.Today;
 }

@@ -208,6 +208,66 @@ namespace TruckYard.Migrations
                     b.ToTable("Drivers");
                 });
 
+            modelBuilder.Entity("TruckYard.Models.Freight", b =>
+                {
+                    b.Property<int>("TripId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Customer")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TripId");
+
+                    b.HasIndex("DueDate");
+
+                    b.ToTable("Freights");
+                });
+
+            modelBuilder.Entity("TruckYard.Models.FreightPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperationId")
+                        .IsUnique();
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("FreightPayments");
+                });
+
             modelBuilder.Entity("TruckYard.Models.MaintenanceRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -458,6 +518,12 @@ namespace TruckYard.Migrations
                     b.Property<DateTime>("RecordedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ReversalReason")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReversedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("TripId")
                         .HasColumnType("INTEGER");
 
@@ -467,7 +533,8 @@ namespace TruckYard.Migrations
                         .IsUnique();
 
                     b.HasIndex("Receipt")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("ReversedAt IS NULL");
 
                     b.HasIndex("TripId");
 
@@ -700,6 +767,24 @@ namespace TruckYard.Migrations
                     b.Navigation("Trip");
 
                     b.Navigation("Truck");
+                });
+
+            modelBuilder.Entity("TruckYard.Models.Freight", b =>
+                {
+                    b.HasOne("TruckYard.Models.Trip", null)
+                        .WithOne()
+                        .HasForeignKey("TruckYard.Models.Freight", "TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TruckYard.Models.FreightPayment", b =>
+                {
+                    b.HasOne("TruckYard.Models.Freight", null)
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TruckYard.Models.MaintenanceRecord", b =>

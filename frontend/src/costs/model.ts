@@ -1,3 +1,4 @@
+import type { Balance } from '../finance/model';
 import { number } from '../format';
 import { downloadCsv } from '../reports/csv';
 
@@ -37,6 +38,9 @@ export interface Journey {
 }
 export interface Detail {
   trip: Journey;
+  balance: Balance;
+  customer: string | null;
+  payments: { id: number; reference: string; amount: number; receivedAt: string }[];
   totals: Totals;
   expenses: {
     id: number;
@@ -45,6 +49,8 @@ export interface Detail {
     amount: number;
     liters: number | null;
     recordedAt: string;
+    reversedAt: string | null;
+    reversalReason: string | null;
   }[];
 }
 export interface Report {

@@ -13,7 +13,8 @@ internal static class AuditTrail
     {
         var entries = tracker.Entries().ToList();
         var trucks = entries.Select(e => e.Entity).OfType<Truck>().ToDictionary(t => t.Id);
-        var trips = entries.Select(e => e.Entity).OfType<Trip>().ToLookup(t => t.TruckId);
+        var trackedTrips = entries.Select(e => e.Entity).OfType<Trip>().ToList();
+        var trips = trackedTrips.ToLookup(t => t.TruckId);
         var now = DateTime.UtcNow;
         var pending = new List<Func<AuditEvent>>();
 
@@ -78,11 +79,31 @@ internal static class AuditTrail
 
                 case TripExpense expense:
                     record.TripId = expense.TripId;
-                    record.TruckId = entries.Select(e => e.Entity).OfType<Trip>()
-                        .SingleOrDefault(t => t.Id == expense.TripId)?.TruckId;
-                    record.Action = "Despesa registrada";
-                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(TripExpense.Receipt),
-                        nameof(TripExpense.Category), nameof(TripExpense.Amount), nameof(TripExpense.Liters)));
+                    record.Action = expense.ReversedAt == null ? "Despesa registrada" : "Despesa estornada";
+                    record.Reason = expense.ReversalReason;
+                    var expenseFields = Changes(entry, nameof(TripExpense.Receipt), nameof(TripExpense.Category),
+                        nameof(TripExpense.Amount), nameof(TripExpense.Liters), nameof(TripExpense.ReversedAt));
+                    if (expense.ReversedAt.HasValue)
+                    {
+                        expenseFields["ExpenseId"] = new { after = expense.Id };
+                        expenseFields["Receipt"] = new { after = expense.Receipt };
+                        expenseFields["Amount"] = new { before = expense.Amount, after = 0m };
+                    }
+                    record.Changes = JsonSerializer.Serialize(expenseFields);
+                    break;
+
+                case Freight freight:
+                    record.TripId = freight.TripId;
+                    record.Action = "Frete registrado";
+                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(Freight.Customer),
+                        nameof(Freight.Amount), nameof(Freight.DueDate)));
+                    break;
+
+                case FreightPayment payment:
+                    record.TripId = payment.TripId;
+                    record.Action = "Recebimento registrado";
+                    record.Changes = JsonSerializer.Serialize(Changes(entry, nameof(FreightPayment.Reference),
+                        nameof(FreightPayment.Amount), nameof(FreightPayment.ReceivedAt)));
                     break;
 
                 case Movement movement:
@@ -140,6 +161,9 @@ internal static class AuditTrail
                 default:
                     continue;
             }
+
+            if (record.TruckId == null && record.TripId is int tripId)
+                record.TruckId = trackedTrips.SingleOrDefault(t => t.Id == tripId)?.TruckId;
 
             if (record.TruckId is int id && trucks.TryGetValue(id, out var vehicle))
                 record.Plate = vehicle.Plate;

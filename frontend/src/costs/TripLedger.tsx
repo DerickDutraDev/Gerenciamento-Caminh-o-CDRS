@@ -4,6 +4,7 @@ import { get, send, notifyChange } from '../api';
 import { localTime, number } from '../format';
 import { ActionForm, Refresh, useAccount, useQuery } from '../shared';
 import { categories, liters, money, route, type Category, type Detail, type Journey } from './model';
+import { FreightPanel, ExpenseAmount } from '../finance/FreightPanel';
 import { Summary } from './Summary';
 
 interface Props {
@@ -56,7 +57,8 @@ function ExpenseForm({ trip, close, done }: Props) {
         />
       </label>
       <small>
-        Use uma identificação única. Confira o valor antes de confirmar. O lançamento é definitivo.
+        Use uma identificação única. Confira o valor antes de confirmar. Apenas administradores podem estornar
+        despesas.
       </small>
       <label>
         Valor total (R$)
@@ -167,7 +169,7 @@ export default function TripLedger({ id, back }: { id: number; back: string }) {
       <title>{'Custos da viagem #' + id + ' · TruckYard'}</title>
       <header className="page-header">
         <div>
-          <Link to={back}>← Custos por período</Link>
+          <Link to={back}>← {back.startsWith('/financeiro') ? 'Financeiro' : 'Custos por período'}</Link>
           <h1>
             Viagem #{id}
             {trip && ' · ' + trip.plate}
@@ -211,6 +213,7 @@ export default function TripLedger({ id, back }: { id: number; back: string }) {
             </Link>
           </section>
           <Summary data={data.totals} />
+          <FreightPanel data={data} done={done} />
           <section className="box cost-list">
             <h2>Despesas da viagem</h2>
             {data.expenses.map((e) => (
@@ -227,7 +230,7 @@ export default function TripLedger({ id, back }: { id: number; back: string }) {
                     </small>
                   )}
                 </div>
-                <b>{money(e.amount)}</b>
+                <ExpenseAmount expense={e} trip={trip} done={done} />
               </div>
             ))}
             {!data.expenses.length && <p className="empty">Nenhuma despesa registrada.</p>}

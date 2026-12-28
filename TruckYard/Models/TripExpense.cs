@@ -11,11 +11,14 @@ public sealed class TripExpense
     public decimal? Liters { get; set; }
     public DateTime RecordedAt { get; set; }
 
+    public DateTime? ReversedAt { get; set; }
+    public string? ReversalReason { get; set; }
+
     public static string? Validate(string category, decimal amount, decimal? liters)
     {
         if (category is not ("Fuel" or "Toll" or "Maintenance"))
             return "Selecione abastecimento, pedágio ou manutenção.";
-        if (amount is < 0.01m or > 1_000_000m || decimal.Round(amount, 2) != amount)
+        if (!FinancialInput.ValidAmount(amount))
             return "Informe de R$ 0,01 a R$ 1.000.000,00 com até duas casas decimais.";
         if (category != "Fuel")
             return liters == null ? null : "Informe litros apenas para abastecimentos.";
