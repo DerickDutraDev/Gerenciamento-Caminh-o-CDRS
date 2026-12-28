@@ -34,7 +34,7 @@ Cole o código na tela de primeiro acesso e escolha o usuário e a senha do admi
 
 | Perfil | Permissões |
 | --- | --- |
-| Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos, os custos, o financeiro e os relatórios. |
+| Gestor | Consulta a frota, os motoristas, as manutenções, as viagens, as cargas, os documentos, os custos, o financeiro, as análises e os relatórios. |
 | Operador | Também gerencia caminhões, motoristas, quilometragem e serviços, registra movimentações, planeja viagens e inclui cargas, notas, despesas, fretes e recebimentos. |
 | Administrador | Também define a capacidade dos caminhões, remove veículos sem histórico, acessa o [Swagger](http://localhost:8080/swagger), configura a unidade, gerencia os usuários, estorna despesas e consulta a auditoria. |
 
@@ -223,6 +223,39 @@ Em **Financeiro → Sem frete**, abra a viagem pela placa. Após a saída, o ope
 
 Por exemplo, um frete de R$ 1.000,00 com R$ 700,00 de despesas e um recebimento de R$ 400,00 deixa R$ 600,00 a receber. Com o retorno registrado, o resultado é de R$ 300,00 e a margem é de 30%. Quitar o saldo mantém esse resultado.
 
+## Análise da operação
+
+Abra **Análises** para conferir as viagens com retorno nos últimos 365 dias. Os cartões abrem as listas de desvios, rotas, caminhões e motoristas. O cálculo exige saída e retorno registrados em ordem cronológica. Viagens abertas ou canceladas e despesas estornadas ficam fora da análise.
+
+![Consulta de caminhões e comparação de despesas e abastecimentos em uma operação simulada](docs/analises.png)
+
+### Como interpretar os resultados
+
+| Indicador | Critério |
+| --- | --- |
+| Custo estimado | Mediana das últimas 3 a 10 viagens na mesma direção com despesas lançadas. Abaixo de três observações, a tela indica histórico insuficiente. |
+| Despesa fora do padrão | Total da viagem mais de 30% acima da mediana da rota. |
+| Consumo acima do histórico | Litros abastecidos por 100 km mais de 20% acima da mediana do mesmo caminhão na mesma rota. Exige distância e litros positivos. |
+| Prejuízo recorrente | Resultado negativo em pelo menos duas das últimas três viagens da rota com frete e despesas. Exige três resultados. |
+| Resultado por caminhão | Frete menos despesas, em ordem decrescente de resultado acumulado. Para evitar favorecer veículos sem lançamentos, apenas viagens com frete e despesas entram na comparação. O Financeiro também contabiliza viagens concluídas com frete e sem despesas. |
+| Motoristas | Viagens, quilômetros medidos e proporção de retornos no prazo. O agrupamento usa o identificador do motorista na saída. Viagens sem identificação ficam fora da lista. A pontualidade usa apenas prazos informados pela equipe. |
+
+Cada desvio compara a viagem com as últimas 3 a 10 observações válidas que já tinham terminado antes da saída. Por exemplo, com mediana de R$ 1.000,00, uma despesa total de R$ 1.300,00 fica no limite e R$ 1.300,01 gera alerta. A tela informa o valor, a referência e a quantidade de viagens. Clique na placa para conferir os lançamentos.
+
+Os alertas orientam a conferência. O volume abastecido pode diferir do combustível consumido. Carga, nível inicial do tanque, condições de trânsito e despesas ainda não registradas podem afetar as comparações. A estimativa considera o histórico da rota, sem ajustar o custo pelo peso informado na busca.
+
+### Escolher caminhão
+
+Informe o peso em kg e, se houver histórico, selecione uma rota. A consulta considera veículos disponíveis no pátio, com capacidade suficiente, motorista com CNH válida, hodômetro e próxima revisão informados. Exclui caminhões em carga ou descarga, com carga não liberada, viagem aberta, manutenção em andamento ou preventiva vencida.
+
+Com pelo menos três distâncias válidas na rota, o veículo precisa ter mais quilômetros até a revisão do que a mediana das últimas dez medições. Sem essa referência, confira a distância antes de sair. As três primeiras sugestões seguem esta ordem de prioridade.
+
+1. Mais de 500 km até a revisão preventiva.
+2. Menor custo mediano do caminhão na rota, quando existem pelo menos três registros. Os veículos sem estimativa vêm depois dentro do mesmo grupo de manutenção.
+3. Mais viagens na rota, menor capacidade suficiente e, em caso de empate, menor identificador.
+
+Operadores e administradores podem abrir a placa no pátio. A consulta não reserva o veículo. As validações do planejamento e da saída continuam valendo. O gestor pode simular a escolha em modo de consulta.
+
 ## Motoristas e manutenção
 
 Em **Motoristas**, cadastre o nome e a validade da CNH. Selecione **Vincular** para atribuir um caminhão livre ou use **Editar cadastro** na frota para substituir o motorista. Cada motorista fica vinculado a um caminhão por vez. A saída registra o nome na viagem e impede a troca até o retorno.
@@ -289,6 +322,7 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 
 | Decisão | Motivo e consequência |
 | --- | --- |
+| Análise da operação | A [consulta](TruckYard/Data/InsightsQuery.cs) reconstrói o histórico em cada leitura e usa uma transação para consultar rota e frota juntas. A [comparação](TruckYard/Models/TravelAlert.cs) mantém até dez valores por grupo e usa a mediana para limitar o efeito de extremos. Estornos e lançamentos tardios atualizam os resultados, inclusive os alertas antigos. |
 | Integridade financeira | O [serviço de fretes](TruckYard/Services/FreightService.cs) verifica o saldo e grava o recebimento na mesma transação. Índices únicos protegem a operação e a referência normalizada entre usuários. Um reenvio idêntico devolve o recebimento original mesmo após quitação. O índice de comprovantes considera só despesas ativas. |
 | Rentabilidade | O [cálculo decimal](TruckYard/Models/Finance.cs) distingue frete ausente de resultado zero. A [consulta](TruckYard/Data/FinanceQuery.cs) agrupa por ID do caminhão e pela direção da rota. O painel anual carrega as viagens do período e pagina a lista no navegador. |
 | Consulta da frota | [FleetQuery](TruckYard/Data/FleetQuery.cs) ordena por última atualização e desempata por ID. Três índices atendem à ordenação geral, à presença no pátio e à situação. Uma transação de leitura mantém os totais e a página na mesma versão do SQLite. A busca por trecho pode percorrer toda a tabela. |
@@ -340,6 +374,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Unidade | Placas equivalentes, presença no pátio e distinção entre viagem ausente e viagem alterada | [Placas](TruckYard/tests/TruckYard.Tests/LicensePlateTests.cs), [planejamento](TruckYard/tests/TruckYard.Tests/TripPlanningTests.cs) e [movimentos](TruckYard/tests/TruckYard.Tests/MovementRulesTests.cs) |
 | SQLite | Índices de unicidade, atualização de bases antigas e reversão em caso de falha | [Restrições e migração](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [transações](TruckYard/tests/TruckYard.Tests/YardPersistenceTests.cs) |
 | API com banco temporário | Disputa por uma viagem, telas desatualizadas, duas entregas simultâneas, integridade dos downloads e proteção de registros avulsos | [Expedição](TruckYard/tests/TruckYard.Tests/DispatchTests.cs) e [documentos](TruckYard/tests/TruckYard.Tests/DocumentApiTests.cs) |
+| Análises | Limites dos alertas, ordem temporal, homônimos, amostra insuficiente, manutenção e disponibilidade | [Análises e sugestões](TruckYard/tests/TruckYard.Tests/InsightsTests.cs) |
 | Financeiro | Recebimentos simultâneos, virada de ano, margem ponderada, estorno, permissões, auditoria e migração de despesas | [Fretes e recebimentos](TruckYard/tests/TruckYard.Tests/FinanceTests.cs) |
 | Custos | Limites de valores e litros, reenvio simultâneo, comprovantes entre contas, hodômetro, migração e índices ponderados | [Custos de viagem](TruckYard/tests/TruckYard.Tests/CostTests.cs) |
 | Central de pendências | Entregas após o retorno, viagens canceladas, validade da CNH, busca e paginação | [Consultas operacionais](TruckYard/tests/TruckYard.Tests/OperationsQueryTests.cs) |
@@ -406,7 +441,7 @@ O [teste](scripts/test_load.py) cria uma instância temporária com veículos, m
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. No financeiro, registra o frete, recebe em duas parcelas, confere o CSV e estorna uma despesa. Ao final, restaura uma cópia em outro projeto Compose, confirma o login, verifica o saldo, o resultado e os recebimentos, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. No financeiro, registra o frete, recebe em duas parcelas, confere o CSV e estorna uma despesa. Em Análises, verifica o limite de capacidade, repete a busca, abre o veículo sugerido e confere o acesso de leitura. Ao final, restaura uma cópia em outro projeto Compose, confirma o login, verifica o saldo, o resultado e os recebimentos, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
 
 O roteiro também testa a busca rápida pelo teclado, a recuperação do foco ao fechar a janela, os atalhos permitidos ao gestor e a ausência de rolagem horizontal na busca e no histórico em larguras de 320, 390 e 768 pixels.
 
