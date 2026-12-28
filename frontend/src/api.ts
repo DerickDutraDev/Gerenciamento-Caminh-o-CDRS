@@ -23,6 +23,9 @@ async function readProblem(response: Response) {
   if (response.status === 429 && Number.isSafeInteger(seconds) && seconds > 0) {
     return new ApiError(`Limite de solicitações atingido. Tente novamente em ${seconds} s.`, code);
   }
+  if (response.status >= 500 && typeof problem?.traceId === 'string') {
+    return new ApiError('Falha interna. Informe ao administrador o código ' + problem.traceId + '.', code);
+  }
   const detail = typeof problem?.detail === 'string' ? problem.detail.trim() : '';
   return new ApiError(detail || 'Não foi possível concluir a operação. Tente novamente.', code);
 }

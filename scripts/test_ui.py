@@ -437,9 +437,36 @@ def check_insights(page):
     page.set_viewport_size({"width": 1280, "height": 800})
 
 
-def check_roles(page):
+def redeem(page, username, code, password):
+    page.get_by_role("button", name="Esqueci minha senha").click()
+    page.locator("dialog [name=username]").fill(username)
+    page.locator("dialog [name=code]").fill(code)
+    page.locator("dialog [name=newPassword]").fill(password)
+    page.locator("dialog [name=confirm]").fill(password)
+    submit(page)
+    expect(page.locator(".recovery-message")).to_contain_text("Senha atualizada")
+
+
+def check_devices(page, browser, url, password):
+    other = browser.new_page(locale="pt-BR")
+    other.goto(url)
+    other.locator("[name=username]").fill("admin")
+    other.locator("[name=password]").fill(password)
+    other.locator("#login button").click()
+    expect(other.locator("#logout")).to_be_visible()
+    page.locator("#changePassword").click()
+    expect(page.locator(".device-row")).to_have_count(2)
+    page.get_by_role("button", name="Encerrar sessão").click()
+    expect(page.locator(".device-row")).to_have_count(1)
+    assert other.request.get(url + "/api/dashboard").status == 401
+    other.close()
+    page.locator("#close").click()
+
+
+def check_roles(page, admin_password):
     page.locator('a[href="/admin.html"]').click()
     expect(page.locator("#performance")).to_contain_text("Tempo médio")
+    expect(page.locator(".system-health")).to_contain_text("Disponível")
     page.locator("#settings [name=name]").fill("CD Campinas")
     page.locator("#settings button").click()
     expect(page.locator(".site")).to_contain_text("CD Campinas")
@@ -449,6 +476,12 @@ def check_roles(page):
     page.locator("#create [name=role]").select_option("Gestor")
     page.locator("#create button").click()
     expect(page.locator("#users")).to_contain_text("consulta")
+    page.get_by_role("button", name="Recuperar acesso").click()
+    page.locator("dialog [name=currentPassword]").fill(admin_password)
+    page.get_by_role("button", name="Gerar código").click()
+    code = page.locator("[name=issuedCode]").input_value()
+    page.get_by_role("button", name="Concluir", exact=True).click()
+    password = "Tx1" + secrets.token_hex(16)
 
     page.locator('nav a[href="/auditoria.html"]').click()
     page.locator("[name=plate]").fill("abc-1d23")
@@ -458,6 +491,7 @@ def check_roles(page):
     entry.locator("summary").click()
     expect(entry.locator(".changes")).to_contain_text("Retorno")
     page.locator("#logout").click()
+    redeem(page, "consulta", code, password)
     page.locator("[name=username]").fill("consulta")
     page.locator("[name=password]").fill(password)
     page.locator("#login button").click()
@@ -482,19 +516,21 @@ def check_roles(page):
     page.locator(".cost-row a").click()
     expect(page.locator(".cost-entry")).to_have_count(3)
     expect(page.locator(".expense-value button, .billing button")).to_have_count(0)
+    expect(page.get_by_role("button", name="Nova despesa")).to_have_count(0)
     expect(page.locator(".payment-line")).to_have_count(2)
     page.locator('nav a[href="/analises.html"]').click()
     page.locator("[name=weightKg]").fill("50")
     page.get_by_role("button", name="Buscar caminhões").click()
     expect(page.locator(".candidate")).to_contain_text("ABC1D23")
     expect(page.locator(".candidate a")).to_have_count(0)
-    expect(page.get_by_role("button", name="Nova despesa")).to_have_count(0)
 
 
 def check_restore(browser, project, compose, password):
     archive = compose("exec", "-T", "web", "dotnet", "TruckYard.dll", "backup")
     name = archive.splitlines()[-1].split("/")[-1]
     assert name.startswith("manual-")
+    result = compose("exec", "-T", "web", "dotnet", "TruckYard.dll", "verify", "/app/backups/" + name)
+    assert "Backup verificado" in result
     with test_server((project + "_snapshots", name)) as (url, _, restored):
         page = browser.new_page(locale="pt-BR")
         page.goto(url)
@@ -502,6 +538,24 @@ def check_restore(browser, project, compose, password):
         page.locator("[name=password]").fill(password)
         page.locator("#login button").click()
         expect(page.locator("#yard-list")).to_contain_text("ABC1D23")
+        page.locator("#logout").click()
+        expect(page.locator("#login")).to_be_visible()
+        code = restored("exec", "-T", "web", "dotnet", "TruckYard.dll", "recovery", "admin")
+        password = "Ty1" + secrets.token_hex(16)
+        redeem(page, "admin", code, password)
+        page.locator("[name=username]").fill("admin")
+        page.locator("[name=password]").fill(password)
+        page.locator("#login button").click()
+        expect(page.locator("#yard-list")).to_contain_text("ABC1D23")
+        page.locator("#changePassword").click()
+        page.get_by_role("button", name="Alterar senha").click()
+        page.locator("dialog [name=currentPassword]").fill(password)
+        new_password = "Ty1" + secrets.token_hex(16)
+        page.locator("dialog [name=newPassword]").fill(new_password)
+        page.locator("dialog [name=confirm]").fill(new_password)
+        submit(page)
+        logs = restored("logs", "--no-color", "--no-log-prefix", "web")
+        assert code not in logs and password not in logs and new_password not in logs
         truck = page.request.get(url + "/api/trucks/page").json()["items"][0]
         documents = page.request.get(url + f"/api/nfe/truck/{truck['id']}").json()
         assert len(documents) == 3
@@ -554,12 +608,13 @@ def main():
         check_quick_search(page)
         check_maintenance(page)
         check_insights(page)
-        check_roles(page)
+        check_devices(page, browser, url, password)
+        check_roles(page, password)
         check_restore(browser, project, compose, password)
         browser.close()
         if errors:
             raise AssertionError(errors)
-        print("Frota, viagem, entregas, custos, fretes, recebimentos, estornos, análises, relatórios, manutenção, auditoria, perfis e restauração validados.")
+        print("Frota, viagem, entregas, custos, fretes, recebimentos, estornos, análises, relatórios, manutenção, auditoria, sessões, recuperação, perfis e restauração validados.")
 
 
 if __name__ == "__main__":

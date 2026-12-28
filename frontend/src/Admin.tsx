@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import { useState, type SubmitEvent } from 'react';
 import { get, send } from './api';
-import { Password, passwordHint, type Account } from './account';
+import type { Account } from './account';
+import { IssueRecovery, passwordHint, SystemHealth } from './Security';
 import { fields, useAccount, useAction, useQuery, type Fields } from './shared';
 
 interface ApiSnapshot {
@@ -161,8 +162,13 @@ export default function Admin() {
                     <label>
                       <input type="checkbox" name="active" defaultChecked={u.active} /> Ativo
                     </label>
-                    <button type="button" className="secondary" onClick={() => select(u)}>
-                      Redefinir senha
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={!u.active}
+                      onClick={() => select(u)}
+                    >
+                      Recuperar acesso
                     </button>
                     <button>Salvar</button>
                   </div>
@@ -172,8 +178,9 @@ export default function Admin() {
           </div>
         </section>
       </div>
+      <SystemHealth />
       <Performance />
-      {selected && <Password user={selected} close={() => select(undefined)} />}
+      {selected && <IssueRecovery user={selected} close={() => select(undefined)} />}
     </main>
   );
 }
