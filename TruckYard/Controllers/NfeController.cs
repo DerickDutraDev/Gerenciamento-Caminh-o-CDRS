@@ -5,12 +5,13 @@ using TruckYard.Data;
 using TruckYard.Api;
 using TruckYard.Services;
 using TruckYard.Dtos;
+using System.Text.Json;
 
 namespace TruckYard.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class NfeController(AppDbContext db, DocumentService documents) : ControllerBase
+public class NfeController(AppDbContext db, DocumentService documents, InvoiceImportService imports) : ControllerBase
 {
     [Authorize(Policy = "Operate")]
     [HttpPost("upload/{truckId}")]
@@ -24,11 +25,34 @@ public class NfeController(AppDbContext db, DocumentService documents) : Control
             FileName = nfe.FileName, TruckId = nfe.TruckId
         }));
 
+    [Authorize(Policy = "Operate")]
+    [HttpPost("preview")]
+    [RequestSizeLimit(DocumentService.MaxBytes + 65536)]
+    public Task<IActionResult> Preview([FromForm] List<IFormFile> files) =>
+        imports.Preview(files).Respond(Ok);
+
+    [Authorize(Policy = "Operate")]
+    [HttpPost("import")]
+    [RequestSizeLimit(DocumentService.MaxBytes + 65536)]
+    public async Task<IActionResult> Import([FromForm] List<IFormFile> files, [FromForm] string request)
+    {
+        ImportRequest? data;
+        try
+        {
+            data = JsonSerializer.Deserialize<ImportRequest>(request, JsonSerializerOptions.Web);
+        }
+        catch (JsonException)
+        {
+            return BadRequest(Failure.Invalid("Confira os dados da importação."));
+        }
+        return await imports.Confirm(files, data).Respond(Ok);
+    }
+
     [HttpGet("truck/{truckId}")]
     public async Task<IActionResult> List(int truckId)
     {
         var files = await db.Nfes.Where(n => n.TruckId == truckId)
-            .Select(n => new { n.Id, n.TripId, n.CargoId, n.AccessKey, n.Recipient, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
+            .Select(n => new { n.Id, n.TripId, n.CargoId, n.AccessKey, n.Recipient, n.Carrier, n.Volumes, n.GrossKg, n.NetKg, n.FileName, DownloadUrl = "/api/nfe/download/" + n.Id })
             .ToListAsync();
         return Ok(files);
     }

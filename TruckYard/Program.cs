@@ -69,6 +69,7 @@ builder.Services.AddScoped<TripService>();
 builder.Services.AddScoped<MaintenanceService>();
 builder.Services.AddScoped<CargoService>();
 builder.Services.AddScoped<DocumentService>();
+builder.Services.AddScoped<InvoiceImportService>();
 builder.Services.AddScoped<DriverService>();
 builder.Services.AddSingleton<FirstAccess>();
 

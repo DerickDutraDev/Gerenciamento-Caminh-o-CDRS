@@ -65,10 +65,7 @@ public sealed class DocumentService(AppDbContext db, IWebHostEnvironment environ
                 if (cargoId.HasValue && !await db.Cargos.AnyAsync(c =>
                     c.Id == cargoId && c.TruckId == truckId && c.TripId == tripId))
                     return Conflict("A carga não pertence a este caminhão e a esta viagem.");
-                if (key != null && await db.Nfes.AnyAsync(n => n.AccessKey == key))
-                    return Conflict("Já existe uma NF-e com esta chave de acesso.");
-                if (await db.Nfes.AnyAsync(n => n.ContentHash == hash) || await LegacyFileExists(hash))
-                    return Conflict("Este arquivo já foi anexado. Confira os documentos existentes.");
+                if (await Duplicate(key, hash) is Failure duplicate) return duplicate;
 
                 var document = new Nfe
                 {
@@ -86,6 +83,27 @@ public sealed class DocumentService(AppDbContext db, IWebHostEnvironment environ
         {
             if (!keep) File.Delete(path);
         }
+    }
+
+    internal async Task<Failure?> Duplicate(string? key, string hash)
+    {
+        if (key != null && await db.Nfes.AnyAsync(n => n.AccessKey == key))
+            return Conflict("Já existe uma NF-e com esta chave de acesso.");
+        if (await db.Nfes.AnyAsync(n => n.ContentHash == hash) || await LegacyFileExists(hash))
+            return Conflict("Este arquivo já foi anexado. Confira os documentos existentes.");
+
+        return null;
+    }
+
+    internal async Task<string> Store(IFormFile file, List<string> created)
+    {
+        Directory.CreateDirectory(folder);
+        var name = Guid.NewGuid().ToString("N");
+        var path = Path.Combine(folder, name);
+        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        created.Add(path);
+        await file.CopyToAsync(stream);
+        return name;
     }
 
     public async Task<byte[]?> Read(Nfe note, CancellationToken token)

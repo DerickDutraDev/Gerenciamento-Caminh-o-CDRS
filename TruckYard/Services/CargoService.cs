@@ -8,7 +8,9 @@ namespace TruckYard.Services;
 
 public sealed class CargoService(AppDbContext db)
 {
-    public Task<Operation<Cargo>> AddCargo(CargoCreateDto dto) => db.ExecuteAsync<Cargo>(async () =>
+    public Task<Operation<Cargo>> AddCargo(CargoCreateDto dto) => db.ExecuteAsync<Cargo>(() => Register(dto));
+
+    internal async Task<Operation<Cargo>> Register(CargoCreateDto dto)
     {
         if (dto.ExpectedTripId is null or < 0 || dto.OperationId == Guid.Empty)
             return Invalid("Informe a operação e a viagem esperada. Use zero para carga avulsa.");
@@ -56,7 +58,7 @@ public sealed class CargoService(AppDbContext db)
         };
         db.Cargos.Add(cargo);
         return cargo;
-    });
+    }
 
     public Task<Operation<Cargo>> RecordDelivery(int id, DeliveryRequest request) => db.ExecuteAsync<Cargo>(async () =>
     {

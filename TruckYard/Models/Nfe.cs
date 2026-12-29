@@ -3,6 +3,11 @@ namespace TruckYard.Models;
 public class Nfe
 {
     public Guid? OperationId { get; set; }
+    public string? ImportHash { get; set; }
+    public decimal? GrossKg { get; set; }
+    public decimal? NetKg { get; set; }
+    public long? Volumes { get; set; }
+    public string? Carrier { get; set; }
     public string? ContentHash { get; set; }
     public int? CargoId { get; set; }
     public string? AccessKey { get; set; }

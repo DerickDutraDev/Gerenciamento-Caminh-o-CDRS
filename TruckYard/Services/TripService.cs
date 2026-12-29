@@ -42,7 +42,9 @@ public sealed class TripService(AppDbContext db)
         return (truck, trip);
     }
 
-    public Task<Operation<Trip>> Create(int truckId, Plan plan) => db.ExecuteAsync<Trip>(async () =>
+    public Task<Operation<Trip>> Create(int truckId, Plan plan) => db.ExecuteAsync<Trip>(() => PlanTrip(truckId, plan));
+
+    internal async Task<Operation<Trip>> PlanTrip(int truckId, Plan plan)
     {
         if (plan.OperationId is not Guid id || id == Guid.Empty) return OperationRequest.InvalidContext();
         var hash = OperationRequest.Hash(new { truckId, plan });
@@ -74,5 +76,5 @@ public sealed class TripService(AppDbContext db)
         truck.LastUpdate = DateTime.UtcNow;
         db.Trips.Add(trip);
         return trip;
-    });
+    }
 }
