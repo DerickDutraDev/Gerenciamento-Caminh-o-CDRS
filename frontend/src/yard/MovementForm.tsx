@@ -86,19 +86,15 @@ export function MovementForm({ truck, close, done, open }: Actions & { truck?: T
       close={close}
       onSave={async (values) => {
         if (!selected) throw new Error('Selecione o caminhão.');
-        await send('movements/' + (selected.isInYard ? 'exit' : 'entry'), 'POST', {
+        const response = await send('movements/' + (selected.isInYard ? 'exit' : 'entry'), 'POST', {
           operationId,
           truckId: selected.id,
           ...expectedState(selected),
           delayReason: values.delayReason,
         });
-        done(
-          selected.isInYard
-            ? 'Saída registrada. Caminhão em trânsito.'
-            : selected.trip
-              ? 'Retorno registrado. Viagem concluída.'
-              : 'Entrada registrada.'
-        );
+        const movement: { id: number; type: string } = await response.json();
+        const event = movement.type === 'Exit' ? 'Saída' : 'Entrada';
+        done(event + ' confirmada no histórico · #' + movement.id);
       }}
     >
       {(error) => (

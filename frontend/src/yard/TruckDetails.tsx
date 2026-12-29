@@ -121,7 +121,7 @@ export function Details({ truck: t, open, close, done }: Actions & { truck: Truc
                 onClick={() => {
                   if (confirm('Remover o caminhão ' + t.plate + '?'))
                     void run(async () => {
-                      await send(path, 'DELETE');
+                      await send(path + '?expectedVersion=' + encodeURIComponent(t.version), 'DELETE');
                       done('Caminhão removido');
                     });
                 }}

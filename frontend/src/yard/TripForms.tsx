@@ -17,22 +17,23 @@ export function PlanTrip({ truck: t, close, done }: TripActions) {
       title={'Planejar viagem · ' + t.plate}
       label="Planejar viagem"
       onSave={async (data) => {
-        await send(path, 'POST', {
+        const response = await send(path, 'POST', {
           operationId,
           expectedVersion: t.version,
           ...data,
           expectedReturnAt: data.expectedReturnAt ? new Date(data.expectedReturnAt).toISOString() : null,
         });
-        done('Viagem planejada. Confirme a saída quando o caminhão partir.');
+        const trip: { id: number } = await response.json();
+        done('Planejamento registrado · viagem #' + trip.id);
       }}
     >
       <label>
         Origem
-        <input required name="origin" />
+        <input required name="origin" maxLength={120} />
       </label>
       <label>
         Destino
-        <input required name="destination" />
+        <input required name="destination" maxLength={120} />
       </label>
       <label>
         Retorno previsto (opcional)
@@ -60,7 +61,7 @@ export function UpdateTrip({ truck: t, close, done, kind }: TripActions & { kind
         label="Confirmar cancelamento"
         onSave={async (data) => {
           await send(tripPath + '/cancel', 'POST', { ...data, expectedVersion: trip.version });
-          done('Viagem cancelada. Você já pode planejar outra rota.');
+          done('Cancelamento registrado.');
         }}
       >
         <p>
