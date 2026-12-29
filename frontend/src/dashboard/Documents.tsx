@@ -330,7 +330,15 @@ export default function Documents({
                   {f.fileName}
                 </a>
                 <small>
-                  {[f.cargoId && 'Carga #' + f.cargoId, f.recipient, f.accessKey && 'Chave ' + f.accessKey]
+                  {[
+                    f.cargoId && 'Carga #' + f.cargoId,
+                    f.recipient,
+                    f.carrier,
+                    f.volumes && f.volumes + ' vol.',
+                    f.grossKg && 'Bruto ' + f.grossKg.toLocaleString('pt-BR') + ' kg',
+                    f.netKg && 'Líquido ' + f.netKg.toLocaleString('pt-BR') + ' kg',
+                    f.accessKey && 'Chave ' + f.accessKey,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </small>

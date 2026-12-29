@@ -3,6 +3,7 @@ import type { Truck } from '../model';
 export type Task =
   | { kind: 'create' }
   | { kind: 'entry' }
+  | { kind: 'import' }
   | { kind: 'details' | 'movement' | 'edit' | 'plan' | 'cancel' | 'forecast' | 'cargo'; truck: Truck };
 export type Open = (task: Task) => void;
 export interface Actions {
