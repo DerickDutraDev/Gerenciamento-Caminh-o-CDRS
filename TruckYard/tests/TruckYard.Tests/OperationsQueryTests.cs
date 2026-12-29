@@ -26,12 +26,12 @@ public class OperationsQueryTests : ApiTest
         Assert.Equal(0, (await Read("pending")).GetProperty("total").GetInt32());
 
         var move = new { truckId = id, expectedTripId = trip.Id, delayReason = "Chuva" };
-        (await client.PostAsJsonAsync("/api/movements/exit", move)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id, move))).EnsureSuccessStatusCode();
         var queue = await Read("pending");
         Assert.Equal(2, queue.GetProperty("total").GetInt32());
         Assert.Equal("late", queue.GetProperty("items")[0].GetProperty("kind").GetString());
         Assert.Equal(1, queue.GetProperty("counts").GetProperty("delivery").GetInt32());
-        (await client.PostAsJsonAsync("/api/movements/entry", move)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id, move))).EnsureSuccessStatusCode();
         var delivery = Assert.Single((await Read("pending")).GetProperty("items").EnumerateArray());
         Assert.Equal("delivery", delivery.GetProperty("kind").GetString());
         Assert.Equal(trip.Id, delivery.GetProperty("tripId").GetInt32());

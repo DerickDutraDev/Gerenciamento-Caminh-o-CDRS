@@ -132,6 +132,8 @@ public class Truck
         if ((Status == TruckStatus.Maintenance || next == TruckStatus.Maintenance)
             && (Status != next || IsInYard != inside))
             return "Use a abertura ou conclusão de manutenção para alterar a disponibilidade.";
+        if (!IsInYard && Status != TruckStatus.InTransit && next == TruckStatus.InTransit)
+            return "Registre a entrada antes de iniciar a viagem.";
         if (Status == TruckStatus.InTransit && next != TruckStatus.InTransit && !inside)
             return "Registre o retorno antes de alterar a situação.";
         return null;

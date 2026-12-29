@@ -27,7 +27,7 @@ public class Trip
     public static string StopKey(string stop) => stop.Trim().ToUpperInvariant();
 
     public static bool MatchesExpected(int? expectedId, int? openId) =>
-        !expectedId.HasValue || expectedId == (openId ?? 0);
+        expectedId == (openId ?? 0);
 
     public string? ExplainDelay(DateTime now, string? reason)
     {

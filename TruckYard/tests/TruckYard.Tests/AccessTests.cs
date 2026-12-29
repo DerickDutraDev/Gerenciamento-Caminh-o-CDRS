@@ -56,9 +56,9 @@ public class AccessTests : ApiTest
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/admin/settings", new { name = "Teste" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PutAsJsonAsync("/api/admin/users/1", new { role = Roles.Admin, active = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/admin/users/1/recovery", new { currentPassword = password })).StatusCode);
-        var restricted = new { plate = "DEF1234", status = "Available", capacityKg = 500 };
+        var restricted = new { plate = "DEF1234", model = "Volvo", status = "Available", capacityKg = 500 };
         Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsJsonAsync("/api/trucks", restricted)).StatusCode);
-        var truck = new { plate = "ABC1234", status = "Available" };
+        var truck = new { plate = "ABC1234", model = "Volvo", status = "Available" };
         Assert.Equal(expected, (await http.PostAsJsonAsync("/api/trucks", truck)).StatusCode);
     }
 

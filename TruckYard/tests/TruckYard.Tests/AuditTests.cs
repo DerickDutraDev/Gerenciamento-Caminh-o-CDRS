@@ -23,7 +23,7 @@ public class AuditTests : ApiTest
 
     private async Task<int> AddTruck(int? driverId = null)
     {
-        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "InYard", driverId, capacityKg = 1000 });
+        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", model = "Volvo", status = "InYard", driverId, capacityKg = 1000 });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
@@ -32,10 +32,10 @@ public class AuditTests : ApiTest
     public async Task TruckHistoryFollowsPlateChangesAndSurvivesDeletion()
     {
         var id = await AddTruck();
-        var update = new { plate = "XYZ9876", driverName = "Lia", actor = "forjado" };
-        (await client.PutAsJsonAsync($"/api/trucks/{id}", update)).EnsureSuccessStatusCode();
-        (await client.PutAsJsonAsync($"/api/trucks/{id}", update)).EnsureSuccessStatusCode();
-        (await client.DeleteAsync($"/api/trucks/{id}")).EnsureSuccessStatusCode();
+        var update = new { plate = "XYZ9876", model = "FH", actor = "forjado" };
+        (await client.PutAsJsonAsync($"/api/trucks/{id}", await TruckCommand(id, update))).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/trucks/{id}", await TruckCommand(id, update))).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/trucks/{id}?expectedVersion={await TruckVersion(id)}")).EnsureSuccessStatusCode();
         var records = await Audit("?plate=abc-1234&actor=ADMIN");
         Assert.Equal(3, records.Length);
         Assert.Equal(3, (await Audit("?plate=XYZ")).Length);
@@ -59,12 +59,12 @@ public class AuditTests : ApiTest
         var id = await AddTruck();
         var path = $"/api/trucks/{id}/trips";
         var route = new { origin = "CD", destination = "Loja" };
-        var planned = await client.PostAsJsonAsync(path, route);
+        var planned = await client.PostAsJsonAsync(path, await Versioned(id, route, planning: true));
         var tripId = (await planned.Content.ReadFromJsonAsync<Trip>())!.Id;
         var cancel = $"{path}/{tripId}/cancel";
         (await client.PostAsJsonAsync("/api/cargo", new { truckId = id, expectedTripId = tripId, operationId = Guid.NewGuid(), description = "Teste", weightKg = 12 })).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(cancel, new { reason = "   " })).StatusCode);
-        var body = new { reason = "Pedido suspenso" };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(cancel, new { reason = "   ", expectedVersion = await TripVersion(id, tripId) })).StatusCode);
+        var body = new { reason = "Pedido suspenso", expectedVersion = await TripVersion(id, tripId) };
         (await client.PostAsJsonAsync(cancel, body)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(cancel, body)).StatusCode);
         var trip = Assert.Single((await client.GetFromJsonAsync<JsonElement[]>(path))!);
@@ -80,8 +80,8 @@ public class AuditTests : ApiTest
         Assert.Equal(body.reason, cancelled.GetProperty("reason").GetString());
         Assert.Equal(3, log.Length);
         Assert.Empty((await client.GetFromJsonAsync<Movement[]>("/api/movements"))!);
-        (await client.PostAsJsonAsync(path, route)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/trucks/{id}")).StatusCode);
+        (await client.PostAsJsonAsync(path, await Versioned(id, route, planning: true))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/trucks/{id}?expectedVersion={await TruckVersion(id)}")).StatusCode);
     }
 
     [Theory]
@@ -91,9 +91,9 @@ public class AuditTests : ApiTest
     {
         var id = await AddTruck(await AddDriver());
         var path = $"/api/trucks/{id}/trips";
-        var planned = await client.PostAsJsonAsync(path, new { origin = "A", destination = "B" });
+        var planned = await client.PostAsJsonAsync(path, await Versioned(id, new { origin = "A", destination = "B" }, planning: true));
         var tripId = (await planned.Content.ReadFromJsonAsync<Trip>())!.Id;
-        (await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id))).EnsureSuccessStatusCode();
         var url = $"{path}/{tripId}";
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(url + "/cancel", new { reason = "X" })).StatusCode);
         var previous = DateTime.UtcNow.AddMinutes(-5);
@@ -103,14 +103,15 @@ public class AuditTests : ApiTest
             await db.Trips.Where(t => t.Id == tripId).ExecuteUpdateAsync(set => set.SetProperty(t => t.ExpectedReturnAt, previous));
         }
         var forecast = DateTime.UtcNow.AddHours(2);
+        var expectedVersion = await TripVersion(id, tripId);
         var original = await Audit();
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url + "/forecast", new { expectedReturnAt = forecast })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/trucks/{id}", new { status = "InYard" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url + "/forecast", new { expectedReturnAt = forecast, expectedVersion })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/trucks/{id}", await TruckCommand(id, new { status = "InYard" }))).StatusCode);
         Assert.Equal(original.Length, (await Audit()).Length);
         var data = new { truckId = id, delayReason = "Interdição na rodovia", expectedReturnAt = forecast };
-        var response = reschedule ? await client.PutAsJsonAsync(url + "/forecast", data)
-            : await client.PostAsJsonAsync("/api/movements/entry", data);
+        var response = reschedule ? await client.PutAsJsonAsync(url + "/forecast", new { data.expectedReturnAt, data.delayReason, expectedVersion })
+            : await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id, data));
         response.EnsureSuccessStatusCode();
         var log = await Audit("?tripId=" + tripId);
         var result = Assert.Single(log, item => Action(item) == (reschedule ? "Previsão alterada" : "Viagem concluída"));
@@ -168,7 +169,7 @@ public class AuditTests : ApiTest
         Assert.Equal(30, batch.GetArrayLength());
         var cursor = page.GetProperty("next").GetInt64();
         Assert.Equal(batch[29].GetProperty("id").GetInt64(), cursor);
-        (await client.PutAsJsonAsync($"/api/trucks/{id}", new { driverName = "Bruna" })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/trucks/{id}", await TruckCommand(id, new { model = "Scania" }))).EnsureSuccessStatusCode();
         var previous = await client.GetFromJsonAsync<JsonElement>(path + "&before=" + cursor);
         Assert.Equal("Caminhão cadastrado", Action(Assert.Single(previous.GetProperty("items").EnumerateArray())));
         Assert.Equal(JsonValueKind.Null, previous.GetProperty("next").ValueKind);

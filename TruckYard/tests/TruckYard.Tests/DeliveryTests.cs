@@ -133,13 +133,13 @@ public class DeliveryApiTests : ApiTest
         var body = new DeliveryRequest(truckId, trip.Id, "Partial", 15, "Cinco kg recusados");
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, body)).StatusCode);
         var movement = new { truckId, expectedTripId = trip.Id };
-        (await client.PostAsJsonAsync("/api/movements/exit", movement)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(truckId, movement))).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, body with { TripId = 0 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, body with { DeliveredKg = 25 })).StatusCode);
         var results = await Task.WhenAll(client.PutAsJsonAsync(url, body), client.PutAsJsonAsync(url, body));
         Assert.All(results, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, body with { DeliveredKg = 18 })).StatusCode);
-        (await client.PostAsJsonAsync("/api/movements/entry", movement)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(truckId, movement))).EnsureSuccessStatusCode();
         var refusal = new DeliveryRequest(truckId, trip.Id, "Refused", 0, "Cliente fechado");
         (await client.PutAsJsonAsync($"/api/cargo/{b.Id}/delivery", refusal)).EnsureSuccessStatusCode();
         var loads = (await client.GetFromJsonAsync<CargoDto[]>($"/api/cargo/truck/{truckId}"))!;

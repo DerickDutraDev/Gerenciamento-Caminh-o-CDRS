@@ -10,19 +10,16 @@ public sealed class MovementService(AppDbContext db)
 {
     public Task<Operation<Movement>> Register(RegisterMovementDto dto, MovementType type) => db.ExecuteAsync<Movement>(async () =>
     {
-        string? hash = null;
-        if (dto.OperationId is Guid id)
+        if (dto.OperationId is not Guid id || id == Guid.Empty) return OperationRequest.InvalidContext();
+        var hash = OperationRequest.Hash(new { type, dto });
+        var previous = await db.Movements.SingleOrDefaultAsync(item => item.OperationId == id);
+        if (previous != null)
         {
-            if (id == Guid.Empty) return Invalid("Identificador de operação inválido.");
-            hash = OperationRequest.Hash(new { type, dto });
-            var previous = await db.Movements.SingleOrDefaultAsync(m => m.OperationId == id);
-            if (previous != null)
-            {
-                if (previous.RequestHash != hash) return OperationRequest.Reused();
-                return previous;
-            }
+            if (previous.RequestHash != hash) return OperationRequest.Reused();
+            return previous;
         }
 
+        if (dto.Notes?.Length > 500) return Invalid("Informe observações em até 500 caracteres.");
         var state = await TruckState.Load(db, dto.TruckId, dto);
         if (state.Failure != null) return state.Failure;
         var (truck, trip) = state.Value!;

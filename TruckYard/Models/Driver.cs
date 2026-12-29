@@ -3,6 +3,7 @@ namespace TruckYard.Models;
 public class Driver
 {
     public int Id { get; set; }
+    public Guid Version { get; set; }
     public string Name { get; set; } = "";
     public DateOnly? LicenseExpiresOn { get; set; }
     public Truck? Truck { get; set; }

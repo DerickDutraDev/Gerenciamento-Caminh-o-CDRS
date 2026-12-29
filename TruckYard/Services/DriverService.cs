@@ -17,6 +17,8 @@ public sealed class DriverService(AppDbContext db)
         var driver = id == null ? new Driver() : await db.Drivers.Include(d => d.Truck)
             .SingleOrDefaultAsync(d => d.Id == id);
         if (driver == null) return Missing("Motorista não encontrado.");
+        if (id != null && OperationRequest.CheckVersion(data.ExpectedVersion, driver.Version) is Failure failure)
+            return failure;
         if (driver.Truck?.Status == TruckStatus.InTransit && name != driver.Name)
             return Conflict("Aguarde o retorno para alterar o nome do motorista.");
 

@@ -12,7 +12,10 @@ public sealed class MaintenanceService(AppDbContext db)
     {
         var truck = await db.Trucks.FindAsync(truckId);
         if (truck == null) return Missing();
+        if (OperationRequest.CheckVersion(data.ExpectedVersion, truck.Version) is Failure failure) return failure;
         if (data.OdometerKm == null) return Invalid("Informe o hodômetro.");
+        if (truck.Status == TruckStatus.Maintenance)
+            return Conflict("Atualize a quilometragem ao concluir a manutenção.");
         var error = FleetService.UpdateMileage(truck, data.OdometerKm.Value, data.NextServiceKm);
         if (error != null) return Invalid(error);
         return truck;
@@ -25,6 +28,7 @@ public sealed class MaintenanceService(AppDbContext db)
 
         var truck = await db.TruckForOperationAsync(truckId);
         if (truck == null) return Missing();
+        if (OperationRequest.CheckVersion(data.ExpectedVersion, truck.Version) is Failure failure) return failure;
         if (truck.Status == TruckStatus.Maintenance) return Conflict("Já há uma manutenção aberta.");
         if (truck.Status == TruckStatus.InTransit || await db.OpenTripsFor(truckId).AnyAsync(t => t.DepartedAt != null))
             return Conflict("Registre o retorno antes de iniciar uma manutenção.");
@@ -40,6 +44,7 @@ public sealed class MaintenanceService(AppDbContext db)
     {
         var truck = await db.TruckForOperationAsync(truckId);
         if (truck == null) return Missing();
+        if (OperationRequest.CheckVersion(data.ExpectedVersion, truck.Version) is Failure failure) return failure;
         var record = await db.Maintenance.SingleOrDefaultAsync(r => r.Id == id && r.TruckId == truckId);
         if (record == null) return Missing("Manutenção não encontrada.");
         if (record.FinishedAt != null) return Conflict("Esta manutenção já foi concluída.");

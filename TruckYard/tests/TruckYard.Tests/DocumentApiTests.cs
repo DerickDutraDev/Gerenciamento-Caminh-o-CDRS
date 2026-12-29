@@ -47,13 +47,13 @@ public class DocumentApiTests : ApiTest
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/uploads/" + storedName)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.GetAsync("/api/nfe/download/" + note.Id)).StatusCode);
 
-        using var exit = await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id });
+        using var exit = await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id));
         exit.EnsureSuccessStatusCode();
         var dashboard = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
         Assert.Equal(1, dashboard.GetProperty("inTransit").GetInt32());
         Assert.Equal(0, dashboard.GetProperty("inYard").GetInt32());
 
-        using var entry = await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id });
+        using var entry = await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id));
         entry.EnsureSuccessStatusCode();
         using var stale = await Upload(id, trip.Id, "Envio atrasado");
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
@@ -94,12 +94,12 @@ public class DocumentApiTests : ApiTest
         foreach (var trip in new[] { santos, itu })
         {
             var departure = new { truckId = trip.TruckId, expectedTripId = trip.Id };
-            (await client.PostAsJsonAsync("/api/movements/exit", departure)).EnsureSuccessStatusCode();
+            (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(trip.TruckId, departure))).EnsureSuccessStatusCode();
         }
         var dashboard = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
         Assert.Equal(2, dashboard.GetProperty("inTransit").GetInt32());
         var entry = new { truckId = first, expectedTripId = santos.Id };
-        (await client.PostAsJsonAsync("/api/movements/entry", entry)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(first, entry))).EnsureSuccessStatusCode();
         await PlanTrip(first, "Jundiaí");
         var active = Assert.Single((await client.GetFromJsonAsync<Trip[]>($"/api/trucks/{second}/trips"))!);
         Assert.NotNull(active.DepartedAt);
@@ -142,7 +142,7 @@ public class DocumentApiTests : ApiTest
             ? await Upload(id, 0, "Avulsa")
             : await client.PostAsJsonAsync("/api/cargo", new { operationId = Guid.NewGuid(), expectedTripId = 0, truckId = id, description = "Avulsa", weightKg = 10 });
         saved.EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/trucks/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/trucks/{id}?expectedVersion={await TruckVersion(id)}")).StatusCode);
         await PlanTrip(id, "Santos");
         var endpoint = withNote ? "nfe" : "cargo";
         var item = Assert.Single((await client.GetFromJsonAsync<JsonElement[]>($"/api/{endpoint}/truck/{id}"))!);

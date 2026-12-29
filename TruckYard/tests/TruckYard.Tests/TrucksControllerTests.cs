@@ -51,7 +51,6 @@ public class TrucksControllerTests
         {
             Plate = "TEST-9999",
             Model = "Mercedes",
-            DriverName = "João Silva",
             IsInYard = true,
             Status = "Available"
         };
@@ -133,13 +132,13 @@ public class TrucksControllerTests
         db.Trucks.Add(truck);
         await db.SaveChangesAsync();
 
-        var result = await Controller(db).Update(truck.Id, new TruckUpdateDto { DriverName = "João" });
+        var result = await Controller(db).Update(truck.Id, new TruckUpdateDto { ExpectedVersion = truck.Version, ExpectedTripId = 0, ExpectedDriverId = 0, ExpectedStatus = "InYard", Model = "Scania" });
 
         Assert.IsType<OkObjectResult>(result);
         await db.Entry(truck).ReloadAsync();
-        Assert.Equal("João", truck.DriverName);
+        Assert.Equal("Ana", truck.DriverName);
         Assert.Equal("ABC-1234", truck.Plate);
-        Assert.Equal("Volvo", truck.Model);
+        Assert.Equal("Scania", truck.Model);
         Assert.True(truck.IsInYard);
         Assert.Equal(TruckStatus.InYard, truck.Status);
     }
@@ -157,7 +156,7 @@ public class TrucksControllerTests
         var controller = Controller(db);
 
         var create = await controller.AddTruck(new TruckCreateDto { Plate = "ABC-5678", Status = status });
-        var update = await controller.Update(truck.Id, new TruckUpdateDto { Plate = "ABC-0000", Status = status });
+        var update = await controller.Update(truck.Id, new TruckUpdateDto { ExpectedVersion = truck.Version, ExpectedTripId = 0, ExpectedDriverId = 0, ExpectedStatus = "Available", Plate = "ABC-0000", Status = status });
 
         Assert.IsType<BadRequestObjectResult>(create);
         Assert.IsType<BadRequestObjectResult>(update);

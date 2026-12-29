@@ -55,7 +55,7 @@ public class ApiProblemTests : ApiTest
     [Fact]
     public async Task DuplicatePlatePreservesTheBusinessMessage()
     {
-        var truck = new { plate = "ABC1234", status = "InYard" };
+        var truck = new { plate = "ABC1234", model = "Volvo", status = "InYard" };
         (await client.PostAsJsonAsync("/api/trucks", truck)).EnsureSuccessStatusCode();
         var response = await client.PostAsJsonAsync("/api/trucks", truck);
         var problem = await Problem(response, HttpStatusCode.Conflict, "conflict");
@@ -85,15 +85,16 @@ public class ApiProblemTests : ApiTest
     public async Task DriverNameCannotChangeUntilTheTruckReturns()
     {
         var driverId = await AddDriver();
-        var truck = new { plate = "ABC1234", status = "InTransit", driverId };
+        var truck = new { plate = "ABC1234", model = "Volvo", status = "InYard", driverId };
         var created = await client.PostAsJsonAsync("/api/trucks", truck);
         created.EnsureSuccessStatusCode();
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        var data = new { name = "Outra pessoa", licenseExpiresOn = Driver.Today.AddYears(1) };
+        await Move(id, "exit");
+        var data = new { expectedVersion = await DriverVersion(driverId), name = "Outra pessoa", licenseExpiresOn = Driver.Today.AddYears(1) };
         var edit = await client.PutAsJsonAsync($"/api/drivers/{driverId}", data);
         var problem = await Problem(edit, HttpStatusCode.Conflict, "conflict");
         Assert.Contains("retorno", problem.GetProperty("detail").GetString());
-        await Problem(await client.DeleteAsync($"/api/trucks/{id}"), HttpStatusCode.Conflict, "conflict");
+        await Problem(await client.DeleteAsync($"/api/trucks/{id}?expectedVersion={await TruckVersion(id)}"), HttpStatusCode.Conflict, "conflict");
     }
 
     [Fact]
@@ -108,9 +109,9 @@ public class ApiProblemTests : ApiTest
             ExpectedReturnAt = DateTime.UtcNow.AddHours(-1) });
         await db.SaveChangesAsync();
 
-        var entry = await client.PostAsJsonAsync("/api/movements/entry", new { truckId = truck.Id });
+        var entry = await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(truck.Id));
         await Problem(entry, HttpStatusCode.BadRequest, "delay_reason");
-        var update = await client.PutAsJsonAsync($"/api/trucks/{truck.Id}", new { status = "InYard" });
+        var update = await client.PutAsJsonAsync($"/api/trucks/{truck.Id}", await TruckCommand(truck.Id, new { status = "InYard" }));
         await Problem(update, HttpStatusCode.BadRequest, "delay_reason");
         Assert.Empty(db.Movements);
     }
@@ -124,7 +125,7 @@ public class ApiProblemTests : ApiTest
             CREATE TRIGGER reject_truck BEFORE INSERT ON Trucks
             BEGIN SELECT RAISE(ABORT, 'internal database details'); END;
             """);
-        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", status = "InYard" });
+        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", model = "Volvo", status = "InYard" });
         var problem = await Problem(response, HttpStatusCode.InternalServerError, "internal_error");
         Assert.DoesNotContain("internal database details", problem.GetRawText());
         Assert.Empty(db.Trucks);

@@ -61,12 +61,13 @@ public sealed class QueryTests : IAsyncLifetime
     public async Task DeletionLoadsTruckAndAllRestrictionsInOneRead()
     {
         var trucks = new TruckService(db, new MovementService(db));
+        var version = db.Trucks.Local.Single().Version;
         db.ChangeTracker.Clear();
-        var result = await trucks.Delete(1);
+        var result = await trucks.Delete(1, version);
         Assert.Null(result.Failure);
         Assert.Equal(1, reads.Count);
         Assert.False(await db.Trucks.AnyAsync());
-        Assert.Equal(FailureKind.Missing, (await trucks.Delete(1)).Failure!.Kind);
+        Assert.Equal(FailureKind.Missing, (await trucks.Delete(1, version)).Failure!.Kind);
     }
 
     [Theory]
@@ -101,9 +102,10 @@ public sealed class QueryTests : IAsyncLifetime
                 break;
         }
         await db.SaveChangesAsync();
+        var version = db.Trucks.Local.Single().Version;
         db.ChangeTracker.Clear();
         reads.Count = 0;
-        var result = await new TruckService(db, new MovementService(db)).Delete(1);
+        var result = await new TruckService(db, new MovementService(db)).Delete(1, version);
         Assert.Equal(FailureKind.Conflict, result.Failure!.Kind);
         Assert.Contains(reason, result.Failure.Message);
         Assert.Equal(1, reads.Count);

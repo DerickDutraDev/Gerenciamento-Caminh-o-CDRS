@@ -5,7 +5,8 @@ namespace TruckYard.Tests;
 public class TripPlanningTests
 {
     [Theory]
-    [InlineData(null, 7, true)]
+    [InlineData(null, 7, false)]
+    [InlineData(null, null, false)]
     [InlineData(0, null, true)]
     [InlineData(0, 7, false)]
     [InlineData(7, null, false)]
