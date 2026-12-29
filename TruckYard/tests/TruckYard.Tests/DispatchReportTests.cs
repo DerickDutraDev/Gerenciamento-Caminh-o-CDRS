@@ -131,12 +131,12 @@ public class DispatchReportApiTests : ApiTest
         await Load(0, 10);
         var trip = await PlanTrip(truckId, "Recife");
         await Load(trip.Id, 40);
-        (await client.PutAsJsonAsync($"/api/trucks/{truckId}", new { status = "InTransit" })).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/movements/entry", new { truckId })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/trucks/{truckId}", await TruckCommand(truckId, new { status = "InTransit" }))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(truckId))).EnsureSuccessStatusCode();
         var other = await AddDriver();
         var edit = new { plate = "DEF", capacityKg = 200, driverId = other };
-        (await client.PutAsJsonAsync($"/api/trucks/{truckId}", edit)).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/movements/exit", new { truckId })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/trucks/{truckId}", await TruckCommand(truckId, edit))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(truckId))).EnsureSuccessStatusCode();
 
         var today = DateTime.UtcNow.Date;
         var report = await client.GetFromJsonAsync<OperationsReport>(

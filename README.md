@@ -166,6 +166,7 @@ A [consulta da central](TruckYard/Data/OperationsQuery.cs) usa os registros oper
 
 | Situação na portaria | Resultado esperado |
 | --- | --- |
+| Cadastrar um caminhão | O modelo precisa ter de 1 a 100 caracteres após remover espaços nas pontas. A situação inicial pode ser fora do pátio, no pátio, carregando ou descarregando. Trânsito e manutenção exigem operações próprias. |
 | Cadastrar `abc-1234` e depois `ABC 1234` | A segunda tentativa é recusada. O cadastro e a busca por placa ignoram espaços, hífens e diferenças entre maiúsculas e minúsculas. |
 | Dois operadores planejam destinos diferentes para a mesma placa | Apenas uma viagem fica aberta. A outra tentativa recebe HTTP 409, inclusive se a primeira viagem ainda aguarda a saída. |
 | Dois caminhões do mesmo modelo, com placas diferentes | Podem viajar ao mesmo tempo, na mesma rota ou em rotas diferentes, cada um com seu motorista e seus documentos. |
@@ -207,6 +208,22 @@ Cada carga pode ter um destino próprio. Sem preenchimento, a tela mostra o dest
 Resultados diferentes de entrega completa exigem motivo. Cada carga tem um resultado definitivo. Repetir o mesmo resultado preserva o lançamento. Tentar sobrescrevê-lo gera conflito. O saldo de retorno usa os dados informados pelo operador.
 
 ### Integração com a API
+
+**Atualização do contrato.** Clientes anteriores precisam atualizar as chamadas de gravação. Consulte a frota em `GET /api/trucks/page` ou `GET /api/trucks/overview`, os motoristas em `GET /api/drivers` e as viagens em `GET /api/trucks/{id}/trips`. Guarde os dados exibidos na abertura do formulário e use essa mesma versão ao salvar.
+
+| Gravação | Dados de confirmação obrigatórios |
+| --- | --- |
+| Editar caminhão, vínculo ou situação | `expectedVersion` do caminhão, `expectedStatus`, `expectedDriverId` e `expectedTripId`. Use zero para motorista ou viagem ausentes. Vincule pelo `driverId` do cadastro e use zero para desvincular. O campo `driverName` não cria motoristas. |
+| Registrar entrada ou saída | Os mesmos quatro campos da edição, mais `truckId` e `operationId`. |
+| Planejar viagem | `expectedVersion` do caminhão e `operationId`. Origem e destino exigem de 1 a 120 caracteres cada. |
+| Alterar previsão ou cancelar viagem | `expectedVersion` da viagem. |
+| Editar motorista | `expectedVersion` do motorista. |
+| Alterar quilometragem, abrir ou concluir manutenção | `expectedVersion` do caminhão. Durante a manutenção, informe a leitura na conclusão. |
+| Excluir caminhão | `expectedVersion` do caminhão como parâmetro de consulta da URL. |
+
+Gere um `operationId` por ação de planejamento ou portaria. Se faltar a resposta, reenvie a mesma operação com os mesmos dados, inclusive a versão original. Diante de HTTP 409, apresente o conflito e recarregue o registro para nova conferência. Substituir a versão automaticamente pode aplicar a intenção antiga a um veículo que já mudou.
+
+A migração `VersionDriverRecords` cria versões para os motoristas e inicializa versões vazias de caminhões e viagens antigas. Versões já preenchidas são preservadas.
 
 | Rota | Campos |
 | --- | --- |
@@ -369,9 +386,9 @@ A aplicação registra alterações de cadastro, situação, movimentações, vi
 | Vite e ASP.NET Core 10 no mesmo serviço | O servidor mantém os endereços `.html` e autoriza o acesso por perfil. O [cliente HTTP](frontend/src/api.ts) usa o cookie da sessão e envia o token antifalsificação nas gravações, inclusive no envio de documentos. |
 | EF Core e SQLite em volume persistente | Simplificam a instalação em uma unidade. O SQLite serializa as escritas. Uma expansão para várias instâncias exigiria rever o banco e o armazenamento de anexos. |
 | Chave de placa calculada e dois índices únicos | [PlateKey](TruckYard/Data/AppDbContext.cs) ignora hífens, espaços e diferenças de caixa. O índice parcial de viagens usa `TruckId` quando `CompletedAt` e `CancelledAt` são nulos. As restrições continuam valendo para gravações diretas no SQLite. |
-| Controle de concorrência | A interface envia `expectedVersion` nas edições de caminhão, alterações de situação, vínculos, movimentações e planejamento. A previsão e o cancelamento usam a versão da viagem. A conferência ocorre na transação de escrita. Uma versão desatualizada gera HTTP 409. |
-| Reenvio de planejamento e movimentação | O formulário mantém um `operationId` durante as tentativas de envio. O banco garante unicidade por tipo de registro. Um reenvio com os mesmos dados devolve o registro original mesmo após retorno ou cancelamento. Alterar os dados com o mesmo identificador gera HTTP 409. Clientes antigos que omitem os novos campos continuam sujeitos às regras de estado, sem a garantia contra reenvios tardios. |
-| Conferência da viagem dentro da transação | A interface envia `expectedTripId` nas alterações de situação, movimentações, cargas e anexos. Zero significa que o operador viu o caminhão sem viagem. O campo é obrigatório para cargas e anexos. Nas movimentações e edições do caminhão, clientes anteriores podem omiti-lo. |
+| Controle de concorrência | A API exige a versão que o operador consultou. Planejar ou cancelar uma viagem também atualiza a versão do caminhão. Uma confirmação desatualizada gera HTTP 409 e exige nova conferência. |
+| Reenvio de planejamento e movimentação | Cada ação recebe um UUID. A API devolve o registro original para uma repetição idêntica e recusa dados diferentes com a mesma chave. Após confirmar o número do registro, o React consulta novamente a frota. |
+| Conferência da viagem dentro da transação | A API compara os identificadores da viagem e do motorista e a situação com o banco antes de editar ou movimentar o caminhão. Zero indica ausência de vínculo. Omitir a confirmação gera HTTP 400. |
 | Dados preservados na saída | A mesma transação registra a placa, o motorista e seu identificador, a viagem, o peso validado e a capacidade. O [relatório de expedição](TruckYard/Data/DispatchReport.cs) mantém os valores após edições de cadastro e distingue motoristas homônimos. |
 | Anexos fora da pasta pública | O servidor gera um nome de armazenamento independente do nome original. O download exige autenticação. Se a gravação for recusada, a aplicação remove o arquivo recém-enviado. O backup reúne o banco e os arquivos vinculados na mesma cópia. |
 
@@ -420,6 +437,7 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Portaria | Edição de situação e movimentação direta, CNH vencida, peso no limite e liberação das cargas | [Transições do pátio](TruckYard/tests/TruckYard.Tests/YardTransitionTests.cs) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
+| Contrato da API | Confirmações incompletas, estados iniciais indevidos, edição simultânea de motorista, manutenção e migração de versões | [Contrato de operações](TruckYard/tests/TruckYard.Tests/OperationContractTests.cs) |
 | Concorrência e limites | Duas contas alteram o mesmo cadastro, uma saída chega após o retorno e o login atinge a cota | [Confiabilidade](TruckYard/tests/TruckYard.Tests/ReliabilityTests.cs) |
 | Consultas SQLite | Leituras redundantes, exclusão com vínculos, sentido da rota e histórico acima de dez viagens | [Consultas da frota](TruckYard/tests/TruckYard.Tests/QueryTests.cs) |
 | Monitoramento | Cancelamento pelo cliente, erros registrados em duplicidade e dados privados nos logs | [Métricas da API](TruckYard/tests/TruckYard.Tests/MonitoringTests.cs) |

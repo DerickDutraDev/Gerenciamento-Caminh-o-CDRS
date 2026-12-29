@@ -26,7 +26,7 @@ flowchart TD
 
 - **Leitura.** [FleetQuery](../TruckYard/Data/FleetQuery.cs) reúne as consultas de caminhões. A consulta paginada lê os totais e os veículos na mesma transação para que correspondam ao mesmo instante.
 - **Escrita.** [TruckService](../TruckYard/Services/TruckService.cs) cuida da placa, da capacidade e do vínculo com o motorista. Quando a edição muda a presença no pátio, [MovementService](../TruckYard/Services/MovementService.cs) aplica as mesmas verificações e os mesmos efeitos da portaria. A edição inteira usa uma única [transação](../TruckYard/Services/Operation.cs).
-- **Concorrência.** Os [formulários](../frontend/src/yard/tasks.ts) enviam a versão, a situação, o motorista e a viagem que o operador viu ao editar ou movimentar o caminhão. [TruckState](../TruckYard/Services/TruckState.cs) compara os valores informados com o banco. Nos identificadores de motorista e viagem, zero indica ausência de vínculo. Omitir o campo dispensa essa comparação para clientes antigos.
+- **Concorrência.** Os [formulários](../frontend/src/yard/tasks.ts) enviam a versão, a situação, o motorista e a viagem que o operador viu ao editar ou movimentar o caminhão. [TruckState](../TruckYard/Services/TruckState.cs) compara os valores informados com o banco. Nos identificadores de motorista e viagem, zero indica ausência de vínculo. A API recusa confirmações incompletas. O formulário conserva os valores da consulta inicial até a confirmação.
 - **Atualização das telas.** Após uma resposta de sucesso nas rotas monitoradas, [YardChanges](../TruckYard/Api/YardHub.cs) emite um aviso sem dados do veículo. A [interface](../frontend/src/live.ts) consulta a API novamente e adia a atualização enquanto há um diálogo aberto. Uma falha na notificação não desfaz a gravação.
 
 ## Saída e reenvio pela portaria
@@ -63,7 +63,7 @@ sequenceDiagram
     end
 ```
 
-A busca por `operationId` vem antes da comparação da versão. Se o servidor registrou a saída e a rede caiu antes da resposta, a versão do caminhão já mudou. O [formulário de movimento](../frontend/src/yard/MovementForm.tsx) mantém o identificador durante as tentativas no mesmo diálogo. Ao reabrir o formulário, o operador deve conferir o histórico antes de repetir a operação.
+A busca por `operationId` vem antes da comparação da versão. Se o servidor registrou a saída e a rede caiu antes da resposta, a versão do caminhão já mudou. O [formulário de movimento](../frontend/src/yard/MovementForm.tsx) mantém o identificador durante as tentativas no mesmo diálogo. A confirmação exibe o número do registro devolvido pela API. O pátio recarrega os dados porque o veículo pode ter voltado ou a viagem pode ter sido cancelada desde o primeiro envio. Ao reabrir o formulário, o operador deve conferir o histórico antes de repetir a operação.
 
 O peso e a capacidade ficam registrados na saída. No retorno, a aplicação libera as cargas ativas e conclui a viagem aberta, quando houver. Uma chegada fora do prazo pode exigir justificativa. A API sinaliza essa condição com `delay_reason` e a tela exibe o campo correspondente.
 

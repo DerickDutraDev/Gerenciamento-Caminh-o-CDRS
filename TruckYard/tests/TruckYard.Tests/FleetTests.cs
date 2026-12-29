@@ -62,17 +62,17 @@ public class FleetApiTests : ApiTest
 {
     private async Task<int> Truck(string plate = "ABC1234", int? driverId = null)
     {
-        var result = await client.PostAsJsonAsync("/api/trucks", new { plate, driverId, status = "InYard" });
+        var result = await client.PostAsJsonAsync("/api/trucks", new { plate, model = "Volvo", driverId, status = "InYard" });
         result.EnsureSuccessStatusCode();
         return (await result.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
     }
 
     private async Task AssertBlocked(int id)
     {
-        var exit = await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id });
+        var exit = await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id));
         Assert.Equal(HttpStatusCode.Conflict, exit.StatusCode);
         foreach (var body in new object[] { new { status = "InTransit" }, new { isInYard = false } })
-            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/trucks/{id}", body)).StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/trucks/{id}", await TruckCommand(id, body))).StatusCode);
         Assert.Empty((await client.GetFromJsonAsync<Movement[]>("/api/movements"))!);
     }
 
@@ -85,22 +85,22 @@ public class FleetApiTests : ApiTest
         await AssertBlocked(id);
         var driverId = await AddDriver(Driver.Today.AddDays(-1));
         var driverUrl = "/api/drivers/" + driverId;
-        (await client.PutAsJsonAsync(path, new { driverId })).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync("/api/trucks/" + second, new { driverId })).StatusCode);
+        (await client.PutAsJsonAsync(path, await TruckCommand(id, new { driverId }))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync("/api/trucks/" + second, await TruckCommand(second, new { driverId }))).StatusCode);
         await AssertBlocked(id);
 
-        var valid = new { name = "Ana Souza", licenseExpiresOn = Driver.Today };
+        var valid = new { name = "Ana Souza", licenseExpiresOn = Driver.Today, expectedVersion = await DriverVersion(driverId) };
         (await client.PutAsJsonAsync(driverUrl, valid)).EnsureSuccessStatusCode();
         var fleet = await client.GetFromJsonAsync<JsonElement[]>("/api/trucks/overview");
         Assert.Equal(valid.name, fleet!.Single(t => t.GetProperty("id").GetInt32() == id).GetProperty("driverName").GetString());
-        (await client.PostAsJsonAsync(path + "/trips", new { origin = "CD", destination = "Loja" })).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id })).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, new { driverId = 0 })).StatusCode);
-        var expired = new { name = valid.name, licenseExpiresOn = Driver.Today.AddDays(-1) };
+        (await client.PostAsJsonAsync(path + "/trips", await Versioned(id, new { origin = "CD", destination = "Loja" }, planning: true))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, await TruckCommand(id, new { driverId = 0 }))).StatusCode);
+        var expired = new { name = valid.name, licenseExpiresOn = Driver.Today.AddDays(-1), expectedVersion = await DriverVersion(driverId) };
         (await client.PutAsJsonAsync(driverUrl, expired)).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id })).EnsureSuccessStatusCode();
-        (await client.PutAsJsonAsync(path, new { driverId = 0 })).EnsureSuccessStatusCode();
-        (await client.PutAsJsonAsync("/api/trucks/" + second, new { driverId })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id))).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(path, await TruckCommand(id, new { driverId = 0 }))).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync("/api/trucks/" + second, await TruckCommand(second, new { driverId }))).EnsureSuccessStatusCode();
         var trip = Assert.Single((await client.GetFromJsonAsync<Trip[]>(path + "/trips"))!);
         Assert.Equal(valid.name, trip.DriverAtDeparture);
         Assert.NotNull(trip.CompletedAt);
@@ -113,11 +113,11 @@ public class FleetApiTests : ApiTest
         var id = await Truck(driverId: driver);
         var replacement = await AddDriver();
         var path = "/api/trucks/" + id;
-        (await client.PutAsJsonAsync(path, new { driverId = replacement, expectedDriverId = driver })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(path, await TruckCommand(id, new { driverId = replacement, expectedDriverId = driver }))).EnsureSuccessStatusCode();
         var stale = new { expectedDriverId = driver, driverId = 0, truckId = id };
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, stale)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/movements/exit", stale)).StatusCode);
-        (await client.PutAsJsonAsync(path, new { status = "Available", isInYard = false })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, await TruckCommand(id, stale))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id, stale))).StatusCode);
+        (await client.PutAsJsonAsync(path, await TruckCommand(id, new { status = "Available", isInYard = false }))).EnsureSuccessStatusCode();
         var row = Assert.Single((await client.GetFromJsonAsync<JsonElement[]>("/api/trucks/overview"))!);
         Assert.Equal(replacement, row.GetProperty("driverId").GetInt32());
         Assert.Equal("InTransit", row.GetProperty("status").GetString());
@@ -131,31 +131,31 @@ public class FleetApiTests : ApiTest
         var mileage = path + "/mileage";
         var orders = path + "/maintenance";
         var route = new { origin = "CD", destination = "Loja" };
-        (await client.PutAsJsonAsync(mileage, new { odometerKm = 9900, nextServiceKm = 10000 })).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(mileage, new { odometerKm = 9899 })).StatusCode);
-        (await client.PutAsJsonAsync(mileage, new { odometerKm = 10000 })).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(mileage, new { odometerKm = 10000, nextServiceKm = 20000 })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path + "/trips", route)).StatusCode);
+        (await client.PutAsJsonAsync(mileage, await Versioned(id, new { odometerKm = 9900, nextServiceKm = 10000 }))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(mileage, await Versioned(id, new { odometerKm = 9899 }))).StatusCode);
+        (await client.PutAsJsonAsync(mileage, await Versioned(id, new { odometerKm = 10000 }))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(mileage, await Versioned(id, new { odometerKm = 10000, nextServiceKm = 20000 }))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path + "/trips", await Versioned(id, route, planning: true))).StatusCode);
         await AssertBlocked(id);
 
         var work = new { kind = "Preventiva", description = "Revisão", odometerKm = 10000 };
-        var started = await client.PostAsJsonAsync(orders, work);
+        var started = await client.PostAsJsonAsync(orders, await Versioned(id, work));
         started.EnsureSuccessStatusCode();
         var record = (await started.Content.ReadFromJsonAsync<MaintenanceRecord>())!;
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(orders, work)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, new { status = "InYard" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(orders, await Versioned(id, work))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path, await TruckCommand(id, new { status = "InYard" }))).StatusCode);
         await AssertBlocked(id);
         var finish = orders + "/" + record.Id + "/finish";
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(finish, new { odometerKm = 10000 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(finish, await Versioned(id, new { odometerKm = 10000 }))).StatusCode);
         var completed = new { odometerKm = 10001, nextServiceKm = 20000 };
-        (await client.PostAsJsonAsync(finish, completed)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(finish, completed)).StatusCode);
+        (await client.PostAsJsonAsync(finish, await Versioned(id, completed))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(finish, await Versioned(id, completed))).StatusCode);
         var result = Assert.Single((await client.GetFromJsonAsync<MaintenanceRecord[]>(orders))!);
         Assert.NotNull(result.FinishedAt);
         Assert.Equal(completed.nextServiceKm, result.NextServiceKm);
-        (await client.PostAsJsonAsync(path + "/trips", route)).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id })).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(orders, work)).StatusCode);
+        (await client.PostAsJsonAsync(path + "/trips", await Versioned(id, route, planning: true))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(orders, await Versioned(id, work))).StatusCode);
     }
 
     [Fact]
@@ -163,13 +163,13 @@ public class FleetApiTests : ApiTest
     {
         var id = await Truck(driverId: await AddDriver());
         var path = "/api/trucks/" + id;
-        (await client.PostAsJsonAsync(path + "/trips", new { origin = "A", destination = "B" })).EnsureSuccessStatusCode();
-        (await client.PutAsJsonAsync(path + "/mileage", new { odometerKm = 100, nextServiceKm = 500 })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(path + "/trips", await Versioned(id, new { origin = "A", destination = "B" }, planning: true))).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(path + "/mileage", await Versioned(id, new { odometerKm = 100, nextServiceKm = 500 }))).EnsureSuccessStatusCode();
         var work = new { kind = "Corretiva", description = "Farol", odometerKm = 101 };
-        var result = await client.PostAsJsonAsync(path + "/maintenance", work);
+        var result = await client.PostAsJsonAsync(path + "/maintenance", await Versioned(id, work));
         var record = (await result.Content.ReadFromJsonAsync<MaintenanceRecord>())!;
         await AssertBlocked(id);
-        var updated = await client.PostAsJsonAsync($"{path}/maintenance/{record.Id}/finish", new { odometerKm = 102 });
+        var updated = await client.PostAsJsonAsync($"{path}/maintenance/{record.Id}/finish", await Versioned(id, new { odometerKm = 102 }));
         updated.EnsureSuccessStatusCode();
         var truck = Assert.Single((await client.GetFromJsonAsync<JsonElement[]>("/api/trucks/overview"))!);
         Assert.Equal(500, truck.GetProperty("nextServiceKm").GetInt32());

@@ -17,9 +17,9 @@ public class DispatchTests : ApiTest
     {
         var first = await RegisterVehicle(" abc-1234 ");
         var second = await RegisterVehicle("DEF5678");
-        var duplicate = new { plate = "aBc 1234", status = "InYard" };
+        var duplicate = new { plate = "aBc 1234", model = "Volvo", status = "InYard" };
         var create = await client.PostAsJsonAsync("/api/trucks", duplicate);
-        var edit = await client.PutAsJsonAsync($"/api/trucks/{second}", duplicate);
+        var edit = await client.PutAsJsonAsync($"/api/trucks/{second}", await TruckCommand(second, duplicate));
         Assert.Equal(HttpStatusCode.Conflict, create.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, edit.StatusCode);
 
@@ -33,9 +33,9 @@ public class DispatchTests : ApiTest
     public async Task InvalidPlateIsRejectedOnCreateAndEdit()
     {
         var id = await RegisterVehicle("ABC1234");
-        var invalid = new { plate = "- -", status = "InYard" };
+        var invalid = new { plate = "- -", model = "Volvo", status = "InYard" };
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/trucks", invalid)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/trucks/{id}", invalid)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/trucks/{id}", await TruckCommand(id, invalid))).StatusCode);
         Assert.Equal("ABC1234", Assert.Single((await client.GetFromJsonAsync<TruckDto[]>("/api/trucks"))!).Plate);
     }
 
@@ -44,17 +44,17 @@ public class DispatchTests : ApiTest
     {
         var id = await RegisterVehicle("ABC1234", await AddDriver());
         var url = $"/api/trucks/{id}/trips";
-        var results = await Task.WhenAll(
-            client.PostAsJsonAsync(url, new { origin = "CD", destination = "Santos" }),
-            client.PostAsJsonAsync(url, new { origin = "CD", destination = "Itu" }));
+        var santos = await Versioned(id, new { origin = "CD", destination = "Santos" }, planning: true);
+        var itu = await Versioned(id, new { origin = "CD", destination = "Itu" }, planning: true);
+        var results = await Task.WhenAll(client.PostAsJsonAsync(url, santos), client.PostAsJsonAsync(url, itu));
 
         var accepted = Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
         var winner = (await accepted.Content.ReadFromJsonAsync<Trip>())!;
         var dispatch = new { truckId = id, expectedTripId = winner.Id };
-        (await client.PostAsJsonAsync("/api/movements/exit", dispatch)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id, dispatch))).EnsureSuccessStatusCode();
 
-        var another = await client.PostAsJsonAsync(url, new { origin = "CD", destination = "Osasco" });
+        var another = await client.PostAsJsonAsync(url, await Versioned(id, new { origin = "CD", destination = "Osasco" }, planning: true));
         Assert.Equal(HttpStatusCode.Conflict, another.StatusCode);
         var saved = Assert.Single((await client.GetFromJsonAsync<Trip[]>(url))!);
         Assert.Equal(winner.Id, saved.Id);
@@ -70,12 +70,12 @@ public class DispatchTests : ApiTest
         var url = $"/api/trucks/{id}";
         var original = await PlanTrip(id, "Santos");
         var plate = new { plate = "XYZ9876" };
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, plate)).StatusCode);
-        var cancel = await client.PostAsJsonAsync($"{url}/trips/{original.Id}/cancel", new { reason = "Mudança de rota" });
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, await TruckCommand(id, plate))).StatusCode);
+        var cancel = await client.PostAsJsonAsync($"{url}/trips/{original.Id}/cancel", new { reason = "Mudança de rota", expectedVersion = original.Version });
         cancel.EnsureSuccessStatusCode();
         var replacement = await PlanTrip(id, "Itu");
         var stale = new { status = "InTransit", expectedTripId = original.Id };
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, stale)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, await TruckCommand(id, stale))).StatusCode);
 
         var truck = (await client.GetFromJsonAsync<TruckDto>(url))!;
         Assert.True(truck.IsInYard);
@@ -85,10 +85,10 @@ public class DispatchTests : ApiTest
         Assert.Null(trips!.Single(t => t.Id == replacement.Id).DepartedAt);
 
         var movement = new { truckId = id, expectedTripId = replacement.Id };
-        (await client.PostAsJsonAsync("/api/movements/exit", movement)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, plate)).StatusCode);
-        (await client.PostAsJsonAsync("/api/movements/entry", movement)).EnsureSuccessStatusCode();
-        (await client.PutAsJsonAsync(url, plate)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id, movement))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, await TruckCommand(id, plate))).StatusCode);
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id, movement))).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(url, await TruckCommand(id, plate))).EnsureSuccessStatusCode();
     }
 }
 

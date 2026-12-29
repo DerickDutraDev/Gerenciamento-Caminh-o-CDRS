@@ -12,8 +12,9 @@ internal sealed record TruckState(Truck Vehicle, Trip? OpenTrip)
     {
         var truck = await db.TruckForOperationAsync(id);
         if (truck == null) return Missing();
-        if (expected.ExpectedVersion is Guid version && truck.Version != version)
-            return OperationRequest.Changed();
+        if (OperationRequest.CheckVersion(expected.ExpectedVersion, truck.Version) is Failure failure) return failure;
+        if (expected.ExpectedTripId is null or < 0 || expected.ExpectedDriverId is null or < 0 ||
+            string.IsNullOrWhiteSpace(expected.ExpectedStatus)) return OperationRequest.InvalidContext();
         if (truck.StateConflict(expected.ExpectedDriverId, expected.ExpectedStatus) is string stale)
             return Conflict(stale);
 

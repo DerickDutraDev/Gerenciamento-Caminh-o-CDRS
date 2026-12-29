@@ -62,6 +62,6 @@ public class TrucksController(FleetQuery fleet, TruckService service) : Controll
 
     [Authorize(Policy = "Admin")]
     [HttpDelete("{id}")]
-    public Task<IActionResult> Delete(int id) =>
-        service.Delete(id).Respond(_ => Ok("Truck removed"));
+    public Task<IActionResult> Delete(int id, [FromQuery] Guid? expectedVersion) =>
+        service.Delete(id, expectedVersion).Respond(_ => Ok("Truck removed"));
 }

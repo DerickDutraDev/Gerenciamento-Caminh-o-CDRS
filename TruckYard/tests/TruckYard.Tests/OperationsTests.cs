@@ -77,7 +77,7 @@ public class OperationsTests
         db.Movements.AddRange(new Movement { TruckId = truck.Id, Type = MovementType.Exit, Timestamp = Start },
             new Movement { TruckId = truck.Id, Type = MovementType.Exit, Timestamp = Start.AddHours(5) });
         await db.SaveChangesAsync();
-        var exit = await new MovementService(db).Register(new RegisterMovementDto { TruckId = truck.Id }, MovementType.Exit);
+        var exit = await new MovementService(db).Register(MovementRequest.For(truck, current.Id), MovementType.Exit);
         Assert.Null(exit.Failure);
         db.ChangeTracker.Clear();
         var trip = await db.OpenTripsFor(truck.Id).SingleAsync();
@@ -140,23 +140,23 @@ public class OperationsApiTests : ApiTest
     [Fact]
     public async Task OpenTripCanBeRescheduledUntilReturn()
     {
-        var res = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC", status = "Loading", driverId = await AddDriver() });
+        var res = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC", model = "Volvo", status = "Loading", driverId = await AddDriver() });
         var id = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
         var path = $"/api/trucks/{id}/trips";
         var past = new { origin = "A", destination = "B", expectedReturnAt = DateTime.UtcNow.AddDays(-1) };
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, past)).StatusCode);
-        var plan = await client.PostAsJsonAsync(path, new { origin = "A", destination = "B" });
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, await Versioned(id, past, planning: true))).StatusCode);
+        var plan = await client.PostAsJsonAsync(path, await Versioned(id, new { origin = "A", destination = "B" }, planning: true));
         var trip = await plan.Content.ReadFromJsonAsync<Trip>();
         var url = $"{path}/{trip!.Id}/forecast";
-        var forecast = new { expectedReturnAt = DateTime.UtcNow.AddHours(3) };
+        var forecast = new { expectedReturnAt = DateTime.UtcNow.AddHours(3), expectedVersion = trip.Version };
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(url, past)).StatusCode);
-        (await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id })).EnsureSuccessStatusCode();
-        (await client.PutAsJsonAsync(url, forecast)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id))).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(url, forecast with { expectedVersion = await TripVersion(id, trip.Id) })).EnsureSuccessStatusCode();
         var fleet = await client.GetFromJsonAsync<JsonElement[]>("/api/trucks/overview");
         var row = Assert.Single(fleet!);
         Assert.Equal(JsonValueKind.Null, row.GetProperty("loadingSince").ValueKind);
         Assert.Equal(forecast.expectedReturnAt, row.GetProperty("trip").GetProperty("expectedReturnAt").GetDateTime());
-        (await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id))).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(url, forecast)).StatusCode);
     }
 

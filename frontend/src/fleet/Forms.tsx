@@ -1,4 +1,5 @@
 import type { Driver, Truck } from '../model';
+import { expectedState } from '../yard/tasks';
 import { get, send } from '../api';
 import { localTime } from '../format';
 import { ActionForm, Modal, useAccount, useQuery, type Fields } from '../shared';
@@ -20,7 +21,10 @@ export function DriverDialog({ task, fleet, close, done }: Actions & { task: Dri
         title={d ? 'Editar motorista' : 'Novo motorista'}
         label={d ? 'Salvar alterações' : 'Cadastrar motorista'}
         onSave={async (values) => {
-          await send(d ? 'drivers/' + d.id : 'drivers', d ? 'PUT' : 'POST', values);
+          await send(d ? 'drivers/' + d.id : 'drivers', d ? 'PUT' : 'POST', {
+            ...values,
+            expectedVersion: d?.version,
+          });
           done();
         }}
       >
@@ -56,10 +60,12 @@ export function DriverDialog({ task, fleet, close, done }: Actions & { task: Dri
       title={d.truckId ? 'Desvincular motorista' : 'Vincular · ' + d.name}
       label={d.truckId ? 'Confirmar desvínculo' : 'Confirmar vínculo'}
       onSave={async (data) => {
-        await send('trucks/' + (d.truckId ?? data.truck), 'PUT', {
+        const truck = fleet.find((t) => t.id === (d.truckId ?? Number(data.truck)));
+        if (!truck || truck.driverId !== (d.truckId ? d.id : null))
+          throw new Error('O vínculo mudou. Atualize a lista antes de continuar.');
+        await send('trucks/' + truck.id, 'PUT', {
           driverId: d.truckId ? 0 : d.id,
-          expectedVersion: fleet.find((t) => t.id === (d.truckId ?? Number(data.truck)))?.version,
-          expectedDriverId: d.truckId ? d.id : 0,
+          ...expectedState(truck),
         });
         done();
       }}
@@ -165,9 +171,14 @@ export function ServiceDialog({
   }[kind];
   async function save(data: Fields) {
     const odometerKm = Number(data.odometerKm);
-    const reading = { odometerKm, nextServiceKm: Number(data.nextServiceKm) || null };
+    const reading = {
+      expectedVersion: truck.version,
+      odometerKm,
+      nextServiceKm: Number(data.nextServiceKm) || null,
+    };
     if (kind === 'mileage') await send('trucks/' + truck.id + '/mileage', 'PUT', reading);
-    else if (kind === 'start') await send(path, 'POST', { ...data, odometerKm });
+    else if (kind === 'start')
+      await send(path, 'POST', { ...data, odometerKm, expectedVersion: truck.version });
     else await send(path + '/' + active!.id + '/finish', 'POST', reading);
     done();
   }

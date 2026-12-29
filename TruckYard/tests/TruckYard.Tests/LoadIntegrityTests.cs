@@ -62,7 +62,7 @@ public class LoadIntegrityTests : ApiTest
         Assert.Equal(20, rows.Sum(row => row.WeightKg));
         var settings = $"/api/trucks/{truckId}";
         Assert.Equal(HttpStatusCode.Forbidden, (await other.PutAsJsonAsync(settings, new { capacityKg = 40 })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(settings, new { capacityKg = 19 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(settings, await TruckCommand(truckId, new { capacityKg = 19 }))).StatusCode);
     }
 
     [Fact]
@@ -75,8 +75,8 @@ public class LoadIntegrityTests : ApiTest
         var extra = load with { expectedTripId = trip.Id, operationId = Guid.NewGuid(), description = "B" };
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/cargo", extra)).StatusCode);
         var move = new { truckId = id, expectedTripId = trip.Id };
-        (await client.PostAsJsonAsync("/api/movements/exit", move)).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/movements/entry", move)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id, move))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id, move))).EnsureSuccessStatusCode();
         var history = Assert.Single((await client.GetFromJsonAsync<CargoDto[]>($"/api/cargo/truck/{id}"))!);
         Assert.NotNull(history.ReleasedAt);
         Assert.Null(history.TripId);

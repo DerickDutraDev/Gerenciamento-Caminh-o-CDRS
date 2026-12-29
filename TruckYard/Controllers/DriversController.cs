@@ -18,7 +18,7 @@ public class DriversController(AppDbContext db, DriverService service) : Control
     {
         var today = Driver.Today;
         return Ok(await db.Drivers.AsNoTracking().OrderBy(d => d.Name).ThenBy(d => d.Id)
-            .Select(d => new { d.Id, d.Name, d.LicenseExpiresOn,
+            .Select(d => new { d.Id, d.Version, d.Name, d.LicenseExpiresOn,
                 LicenseState = Driver.LicenseState(d.LicenseExpiresOn, today),
                 TruckId = d.Truck == null ? (int?)null : d.Truck.Id,
                 Plate = d.Truck == null ? null : d.Truck.Plate })
@@ -34,5 +34,5 @@ public class DriversController(AppDbContext db, DriverService service) : Control
     public Task<IActionResult> Update(int id, Registration data) => Save(id, data);
 
     private Task<IActionResult> Save(int? id, Registration data) =>
-        service.Save(id, data).Respond(driver => Ok(new { driver.Id }));
+        service.Save(id, data).Respond(driver => Ok(new { driver.Id, driver.Version }));
 }

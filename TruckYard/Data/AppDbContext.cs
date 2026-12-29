@@ -53,6 +53,7 @@ public class AppDbContext : IdentityUserContext<YardUser>
     {
         foreach (var entry in ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified))
         {
+            if (entry.Entity is Driver driver) driver.Version = Guid.NewGuid();
             if (entry.Entity is Truck truck) truck.Version = Guid.NewGuid();
             if (entry.Entity is Trip trip) trip.Version = Guid.NewGuid();
         }

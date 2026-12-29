@@ -30,6 +30,15 @@ internal static class OperationRequest
     public static string Hash<T>(T request) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request)));
 
+    public static Failure? CheckVersion(Guid? expected, Guid current)
+    {
+        if (expected == null || expected == Guid.Empty) return InvalidContext();
+        return expected != current ? Changed() : null;
+    }
+
+    public static Failure InvalidContext() =>
+        Failure.Invalid("Dados de confirmação incompletos. Atualize a tela antes de continuar.", "missing_context");
+
     public static Failure Reused() =>
         Failure.Conflict("Esta operação já foi registrada com outros dados.");
 

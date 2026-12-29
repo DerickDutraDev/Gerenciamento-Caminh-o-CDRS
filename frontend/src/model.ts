@@ -8,6 +8,7 @@ export interface Session {
 }
 export type UserSession = Session & { username: string; role: Role; yard: string };
 export interface Driver {
+  version: string;
   id: number;
   name: string;
   truckId: number | null;

@@ -28,9 +28,10 @@ public class ReliabilityTests : ApiTest
         var path = $"/api/trucks/{id}";
         var truck = await first.GetFromJsonAsync<TruckDto>(path);
         var expectedVersion = truck!.Version;
+        var edit = new { expectedVersion, expectedTripId = 0, expectedDriverId = 0, expectedStatus = truck.Status, model = "A" };
         var results = await Task.WhenAll(
-            first.PutAsJsonAsync(path, new { expectedVersion, model = "A" }),
-            second.PutAsJsonAsync(path, new { expectedVersion, model = "B" }));
+            first.PutAsJsonAsync(path, edit),
+            second.PutAsJsonAsync(path, edit with { model = "B" }));
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.OK);
         var saved = await second.GetFromJsonAsync<TruckDto>(path);
@@ -42,17 +43,18 @@ public class ReliabilityTests : ApiTest
     public async Task DelayedExitReplayCannotDispatchTruckAgainAfterReturn()
     {
         var truckId = await RegisterVehicle("ABC1234", await AddDriver());
-        var exit = new { truckId, operationId = Guid.NewGuid() };
+        var exit = await MovementCommand(truckId);
         const string path = "/api/movements/exit";
         var results = await Task.WhenAll(client.PostAsJsonAsync(path, exit), client.PostAsJsonAsync(path, exit));
         var original = await results[0].EnsureSuccessStatusCode().Content.ReadFromJsonAsync<MovementDto>();
         var duplicate = await results[1].EnsureSuccessStatusCode().Content.ReadFromJsonAsync<MovementDto>();
         Assert.Equal(original!.Id, duplicate!.Id);
-        var entry = new { truckId, operationId = Guid.NewGuid() };
+        var entry = await MovementCommand(truckId);
         (await client.PostAsJsonAsync("/api/movements/entry", entry)).EnsureSuccessStatusCode();
         var replay = await client.PostAsJsonAsync(path, exit);
         Assert.Equal(original.Id, (await replay.Content.ReadFromJsonAsync<MovementDto>())!.Id);
-        var conflict = await client.PostAsJsonAsync(path, new { truckId, exit.operationId, notes = "Outro" });
+        exit["notes"] = "Outro";
+        var conflict = await client.PostAsJsonAsync(path, exit);
         Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(path, entry)).StatusCode);
         var vehicle = await client.GetFromJsonAsync<TruckDto>($"/api/trucks/{truckId}");
@@ -65,7 +67,7 @@ public class ReliabilityTests : ApiTest
     {
         var id = await RegisterVehicle("ABC1234");
         var path = $"/api/trucks/{id}/trips";
-        var plan = new Plan("Campinas", "Santos", OperationId: Guid.NewGuid());
+        var plan = new Plan("Campinas", "Santos", OperationId: Guid.NewGuid(), ExpectedVersion: await TruckVersion(id));
         var first = await client.PostAsJsonAsync(path, plan);
         var trip = await first.Content.ReadFromJsonAsync<JsonElement>();
         var tripId = trip.GetProperty("id").GetInt32();
@@ -74,9 +76,11 @@ public class ReliabilityTests : ApiTest
         (await client.PutAsJsonAsync($"{path}/{tripId}/forecast", forecast)).EnsureSuccessStatusCode();
         var cancel = new Cancellation("Mudança de rota", version);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"{path}/{tripId}/cancel", cancel)).StatusCode);
-        (await client.PostAsJsonAsync($"{path}/{tripId}/cancel", new Cancellation("Mudança de rota"))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync($"{path}/{tripId}/cancel", new Cancellation("Mudança de rota", await TripVersion(id, tripId)))).EnsureSuccessStatusCode();
         var replay = await client.PostAsJsonAsync(path, plan);
         Assert.Equal(tripId, (await replay.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32());
+        var stale = await client.PostAsJsonAsync(path, plan with { OperationId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         var other = await client.PostAsJsonAsync(path, plan with { Destination = "Bauru" });
         Assert.Equal(HttpStatusCode.Conflict, other.StatusCode);
         var trips = await client.GetFromJsonAsync<JsonElement[]>(path);

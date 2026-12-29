@@ -13,9 +13,9 @@ public sealed class TripService(AppDbContext db)
         var expected = forecast.ExpectedReturnAt.UtcDateTime;
         if (expected <= DateTime.UtcNow) return Invalid("Informe uma previsão de retorno futura.");
 
-        var trip = await OpenTrip(truckId, tripId);
+        var (_, trip) = await OpenTrip(truckId, tripId);
         if (trip == null) return Conflict("A viagem já não está aberta para este caminhão.");
-        if (forecast.ExpectedVersion.HasValue && trip.Version != forecast.ExpectedVersion) return OperationRequest.Changed();
+        if (OperationRequest.CheckVersion(forecast.ExpectedVersion, trip.Version) is Failure failure) return failure;
         if (trip.ExplainDelay(DateTime.UtcNow, forecast.DelayReason) is string error)
             return Invalid(error, "delay_reason");
 
@@ -26,44 +26,42 @@ public sealed class TripService(AppDbContext db)
 
     public Task<Operation<Trip>> Cancel(int truckId, int tripId, Cancellation request) => db.ExecuteAsync<Trip>(async () =>
     {
-        var trip = await OpenTrip(truckId, tripId);
-        if (trip == null || trip.DepartedAt != null)
+        var (truck, trip) = await OpenTrip(truckId, tripId);
+        if (truck == null || trip == null || trip.DepartedAt != null)
             return Conflict("Somente viagens planejadas podem ser canceladas.");
-        if (request.ExpectedVersion.HasValue && trip.Version != request.ExpectedVersion) return OperationRequest.Changed();
+        if (OperationRequest.CheckVersion(request.ExpectedVersion, trip.Version) is Failure failure) return failure;
         if (trip.Cancel(DateTime.UtcNow, request.Reason) is string error) return Invalid(error);
+        truck.LastUpdate = trip.CancelledAt;
         return trip;
     });
 
-    private async Task<Trip?> OpenTrip(int truckId, int tripId)
+    private async Task<(Truck? Truck, Trip? Trip)> OpenTrip(int truckId, int tripId)
     {
-        if (await db.Trucks.FindAsync(truckId) == null) return null;
-        return await db.OpenTripsFor(truckId).SingleOrDefaultAsync(t => t.Id == tripId);
+        var truck = await db.Trucks.FindAsync(truckId);
+        var trip = await db.OpenTripsFor(truckId).SingleOrDefaultAsync(t => t.Id == tripId);
+        return (truck, trip);
     }
 
     public Task<Operation<Trip>> Create(int truckId, Plan plan) => db.ExecuteAsync<Trip>(async () =>
     {
-        string? hash = null;
-        if (plan.OperationId is Guid id)
+        if (plan.OperationId is not Guid id || id == Guid.Empty) return OperationRequest.InvalidContext();
+        var hash = OperationRequest.Hash(new { truckId, plan });
+        var previous = await db.Trips.SingleOrDefaultAsync(item => item.OperationId == id);
+        if (previous != null)
         {
-            if (id == Guid.Empty) return Invalid("Identificador de operação inválido.");
-            hash = OperationRequest.Hash(new { truckId, plan });
-            var previous = await db.Trips.SingleOrDefaultAsync(t => t.OperationId == id);
-            if (previous != null)
-            {
-                if (previous.RequestHash != hash) return OperationRequest.Reused();
-                return previous;
-            }
+            if (previous.RequestHash != hash) return OperationRequest.Reused();
+            return previous;
         }
 
-        if (string.IsNullOrWhiteSpace(plan.Origin) || string.IsNullOrWhiteSpace(plan.Destination))
-            return Invalid("Informe origem e destino.");
+        if (plan.Origin.Trim().Length is < 1 or > 120 || plan.Destination.Trim().Length is < 1 or > 120)
+            return Invalid("Informe origem e destino em até 120 caracteres cada.");
 
         if (plan.ExpectedReturnAt <= DateTimeOffset.UtcNow)
             return Invalid("Informe uma previsão de retorno futura.");
 
         var truck = await db.Trucks.FindAsync(truckId);
         if (truck == null) return Missing();
-        if (plan.ExpectedVersion.HasValue && truck.Version != plan.ExpectedVersion) return OperationRequest.Changed();
+        if (OperationRequest.CheckVersion(plan.ExpectedVersion, truck.Version) is Failure failure) return failure;
         var conflict = truck.TripPlanningConflict(await db.OpenTripsFor(truckId).AnyAsync());
         if (conflict != null) return Conflict(conflict);
 
@@ -73,6 +71,7 @@ public sealed class TripService(AppDbContext db)
             TruckId = truckId, Origin = plan.Origin.Trim(), Destination = plan.Destination.Trim(),
             ExpectedReturnAt = plan.ExpectedReturnAt?.UtcDateTime
         };
+        truck.LastUpdate = DateTime.UtcNow;
         db.Trips.Add(trip);
         return trip;
     });

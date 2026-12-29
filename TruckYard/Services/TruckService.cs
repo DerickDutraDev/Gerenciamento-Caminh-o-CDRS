@@ -13,7 +13,9 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
         if (!Truck.TryParseStatus(dto.Status, out var status))
             return InvalidStatus();
 
-        if (status == TruckStatus.Maintenance) return Conflict("Cadastre o caminhão e abra uma manutenção.");
+        if (status is not (TruckStatus.Available or TruckStatus.InYard or TruckStatus.Loading or TruckStatus.Unloading))
+            return Conflict("Cadastre o caminhão antes de registrar a saída ou iniciar uma manutenção.");
+        if (InvalidModel(dto.Model)) return ModelError();
         if (dto.CapacityKg is decimal capacity && !LoadLimit.Valid(capacity)) return InvalidCapacity();
         var plate = LicensePlate.Parse(dto.Plate);
         if (plate == null) return InvalidPlate();
@@ -22,16 +24,14 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
         var truck = new Truck
         {
             Plate = plate.Display,
-            Model = dto.Model,
+            Model = dto.Model.Trim(),
             CapacityKg = dto.CapacityKg,
             Status = status,
-            IsInYard = Truck.PresenceFor(status, dto.IsInYard),
+            IsInYard = Truck.PresenceFor(status, false),
             LastUpdate = DateTime.UtcNow
         };
 
         if (await AssignDriver(truck, dto.DriverId, dto.DriverName) is string error) return Conflict(error);
-        if (status == TruckStatus.InTransit && truck.DepartureConflict(Driver.Today) is string blocked)
-            return Conflict(blocked);
         truck.StartTracking(truck.LastUpdate.Value);
         db.Trucks.Add(truck);
         return truck;
@@ -43,6 +43,7 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
         if (state.Failure != null) return state.Failure;
         var (truck, trip) = state.Value!;
 
+        if (dto.Model != null && InvalidModel(dto.Model)) return ModelError();
         var status = truck.Status;
         if (dto.Status != null && !Truck.TryParseStatus(dto.Status, out status))
             return InvalidStatus();
@@ -62,11 +63,11 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
         var failure = await movements.ChangeStatus(truck, trip, status, inside, dto.DelayReason);
         if (failure != null) return failure;
         truck.Plate = plate.Value!;
-        truck.Model = dto.Model ?? truck.Model;
+        truck.Model = dto.Model?.Trim() ?? truck.Model;
         return truck;
     });
 
-    public Task<Operation<Truck>> Delete(int id) => db.ExecuteAsync<Truck>(async () =>
+    public Task<Operation<Truck>> Delete(int id, Guid? expectedVersion) => db.ExecuteAsync<Truck>(async () =>
     {
         var state = await db.Trucks.Where(t => t.Id == id).Select(t => new
         {
@@ -78,6 +79,7 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
         }).SingleOrDefaultAsync();
 
         if (state == null) return Missing();
+        if (OperationRequest.CheckVersion(expectedVersion, state.Truck.Version) is Failure failure) return failure;
         if (state.Movements) return Conflict("O caminhão possui histórico de movimentações.");
         if (state.Trips) return Conflict("O caminhão possui histórico de viagens.");
         if (state.DocumentsOrLoads) return Conflict("O caminhão possui cargas ou notas fiscais vinculadas.");
@@ -118,25 +120,19 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
 
     private async Task<string?> AssignDriver(Truck truck, int? id, string? legacyName)
     {
-        if (id == null && (legacyName == null || legacyName.Trim() == truck.DriverName)) return null;
-        if (id == truck.DriverId && id.HasValue) return null;
+        if (!string.IsNullOrWhiteSpace(legacyName)) return "Selecione o motorista pelo cadastro de motoristas.";
+        if (id == null) return null;
+        if (id == truck.DriverId) return null;
         if (truck.Id != 0 && truck.Status == TruckStatus.InTransit)
             return "Aguarde o retorno antes de trocar o motorista.";
 
         Driver? driver = null;
-        if (id is not null and not 0)
+        if (id != 0)
         {
             driver = await db.Drivers.FindAsync(id);
             if (driver == null) return "Motorista não encontrado.";
             if (await db.Trucks.AnyAsync(t => t.Id != truck.Id && t.DriverId == id))
                 return "O motorista já está vinculado a outro caminhão.";
-        }
-        else if (id == null && !string.IsNullOrWhiteSpace(legacyName))
-        {
-            if (truck.DriverId != null) return "Altere o motorista pelo cadastro de motoristas.";
-            driver = new Driver { Name = legacyName.Trim() };
-            db.Drivers.Add(driver);
-            await db.SaveChangesAsync();
         }
 
         truck.Driver = driver;
@@ -144,6 +140,10 @@ public sealed class TruckService(AppDbContext db, MovementService movements)
         truck.DriverName = driver?.Name ?? "";
         return null;
     }
+
+    private static bool InvalidModel(string model) => model.Trim().Length is < 1 or > 100;
+
+    private static Failure ModelError() => Invalid("Informe o modelo do caminhão em até 100 caracteres.");
 
     private static Failure InvalidStatus() =>
         Invalid($"Status inválido. Valores permitidos: {string.Join(", ", Enum.GetNames<TruckStatus>())}");

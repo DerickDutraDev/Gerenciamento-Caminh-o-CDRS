@@ -28,8 +28,8 @@ public class YardTransitionTests : ApiTest
         {
             var request = new { truckId, expectedTripId = trip.Id, status };
             using var response = editStatus
-                ? await client.PutAsJsonAsync($"/api/trucks/{truckId}", request)
-                : await client.PostAsJsonAsync("/api/movements/" + path, request);
+                ? await client.PutAsJsonAsync($"/api/trucks/{truckId}", await TruckCommand(truckId, request))
+                : await client.PostAsJsonAsync("/api/movements/" + path, await MovementCommand(truckId, request));
             response.EnsureSuccessStatusCode();
         }
 
@@ -64,8 +64,8 @@ public class YardTransitionTests : ApiTest
         var before = await db.AuditEvents.CountAsync();
         var request = new { truckId, status = "InTransit", expectedTripId = trip.Id, model = "Outro" };
         using var response = editStatus
-            ? await client.PutAsJsonAsync($"/api/trucks/{truckId}", request)
-            : await client.PostAsJsonAsync("/api/movements/exit", request);
+            ? await client.PutAsJsonAsync($"/api/trucks/{truckId}", await TruckCommand(truckId, request))
+            : await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(truckId, request));
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Contains("CNH vencida", problem.GetProperty("detail").GetString());
@@ -80,20 +80,20 @@ public class YardTransitionTests : ApiTest
     [Fact]
     public async Task ChangingLoadingToTransitRegistersOneDepartureEvenWithAnOutdatedPresenceFlag()
     {
-        var create = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", driverId = await AddDriver(), status = "Loading" });
+        var create = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", model = "Volvo", driverId = await AddDriver(), status = "Loading" });
         create.EnsureSuccessStatusCode();
         var id = (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
         var url = $"/api/trucks/{id}";
         var route = new { origin = "CD", destination = "Santos" };
-        (await client.PostAsJsonAsync(url + "/trips", route)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(url + "/trips", await Versioned(id, route, planning: true))).EnsureSuccessStatusCode();
         var yard = await client.GetFromJsonAsync<TruckDto[]>("/api/trucks/patio");
         Assert.Equal(id, Assert.Single(yard!).Id);
 
-        var stale = await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id, expectedTripId = 0 });
+        var stale = await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id, new { truckId = id, expectedTripId = 0 }));
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         var update = new { status = "InTransit", isInYard = true };
-        (await client.PutAsJsonAsync(url, update)).EnsureSuccessStatusCode();
-        (await client.PutAsJsonAsync(url, update)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(url, await TruckCommand(id, update))).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(url, await TruckCommand(id, update))).EnsureSuccessStatusCode();
 
         Assert.Empty((await client.GetFromJsonAsync<TruckDto[]>("/api/trucks/patio"))!);
         var dashboard = await client.GetFromJsonAsync<JsonElement>("/api/dashboard");
@@ -109,9 +109,9 @@ public class YardTransitionTests : ApiTest
         Assert.False(row.GetProperty("isInYard").GetBoolean());
         Assert.Equal(exit.Timestamp, row.GetProperty("trip").GetProperty("departedAt").GetDateTime());
 
-        var obsolete = await client.PutAsJsonAsync(url, new { status = "Loading", expectedStatus = "InYard" });
+        var obsolete = await client.PutAsJsonAsync(url, await TruckCommand(id, new { status = "Loading", expectedStatus = "InYard" }));
         Assert.Equal(HttpStatusCode.Conflict, obsolete.StatusCode);
-        (await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id))).EnsureSuccessStatusCode();
         var trips = await client.GetFromJsonAsync<Trip[]>(url + "/trips");
         Assert.NotNull(Assert.Single(trips!).CompletedAt);
         Assert.Single((await client.GetFromJsonAsync<TruckDto[]>("/api/trucks/patio"))!);
@@ -120,10 +120,10 @@ public class YardTransitionTests : ApiTest
     [Fact]
     public async Task MovementLimitReturnsTheLatestEventWithoutChangingTheFullHistory()
     {
-        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", driverId = await AddDriver(), status = "Available" });
+        var response = await client.PostAsJsonAsync("/api/trucks", new { plate = "ABC1234", model = "Volvo", driverId = await AddDriver(), status = "Available" });
         var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        (await client.PostAsJsonAsync("/api/movements/entry", new { truckId = id })).EnsureSuccessStatusCode();
-        (await client.PostAsJsonAsync("/api/movements/exit", new { truckId = id })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/entry", await MovementCommand(id))).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/movements/exit", await MovementCommand(id))).EnsureSuccessStatusCode();
 
         var recent = await client.GetFromJsonAsync<MovementDto[]>("/api/movements?limit=1");
         Assert.Equal("Exit", Assert.Single(recent!).Type);
