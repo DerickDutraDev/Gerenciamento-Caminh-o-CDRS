@@ -67,3 +67,21 @@
     .driver small { display: block; color: var(--warning); font-size: 12px; font-weight: 700; }
 
 }
+
+#invoice-review {
+    width: min(680px, 94vw);
+    max-height: 90dvh;
+    overflow-y: auto;
+
+    form, .invoice-load { grid-template-columns: minmax(0, 1fr); }
+    .invoice-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .invoice-summary strong { color: var(--accent); }
+    .invoice-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 12px; }
+    .invoice-load { display: grid; gap: 8px; padding: 16px; background: var(--subtle); border: 1px solid var(--line); border-radius: 12px; }
+    input, select { width: 100%; }
+    input[readonly] { color: var(--muted); background: var(--subtle); }
+    @media (max-width: 480px) {
+        padding: 16px;
+        .form-actions { flex-direction: column-reverse; }
+    }
+}

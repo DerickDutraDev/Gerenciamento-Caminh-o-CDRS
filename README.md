@@ -187,6 +187,23 @@ O administrador informa a **capacidade útil** em **Frota → Editar cadastro**.
 - Para outro volume de mesma descrição e peso, informe um **lote** distinto. O sistema recusa repetições sem lote e também o uso de um lote já associado a uma carga ativa do veículo.
 - A verificação ocorre na transação de escrita do SQLite. Os identificadores das operações persistem entre sessões e contas. Repetir uma operação concluída devolve o registro anterior. Reutilizar a identificação com dados diferentes gera conflito.
 
+### Planejar uma viagem pelo XML
+
+Em **Pátio → Importar NF-e**, selecione até dez XMLs da mesma viagem, somando até 10 MiB. A prévia não grava dados. Confira o caminhão, a rota e uma carga por nota. Complete os campos em branco e confirme. Se o caminhão tiver uma viagem planejada, a tela mostra seu número e mantém a rota. A importação não registra a saída.
+
+| Informação | Como o sistema usa o XML |
+| --- | --- |
+| Origem e destino | Prioriza município e UF de retirada e entrega. Na ausência desses grupos, sugere os endereços fiscais do emitente e do destinatário. O operador pode ajustar a rota nova e os destinos individuais. |
+| Placa | Compara a placa com a frota no pátio, ignorando hífen e espaços. Sem placa, o operador escolhe o veículo. Placas divergentes exigem lotes separados. |
+| Mercadoria | Reúne os nomes distintos de produtos em uma descrição editável. Se o texto ultrapassar 200 caracteres, o operador resume a carga. |
+| Peso e volumes | Soma os grupos de transporte de cada nota. Exibe peso líquido e quantidade de volumes quando completos. A capacidade considera o bruto de cada carga, arredondado para cima a 0,01 kg. |
+| Peso incompleto | O operador informa o bruto total. A API exige pelo menos a soma dos pesos conhecidos, usando o líquido de um volume apenas como limite inferior na falta do bruto. |
+| Entregas | Uma nota gera uma carga vinculada ao XML. Se os destinos divergirem, confira o destino final e mantenha uma entrega por carga. Para anexar várias notas a uma única carga já cadastrada, use o Painel. |
+
+A prévia sinaliza transportadoras e origens distintas. Os dados fiscais não determinam o preço do frete, o motorista nem o horário de retorno. O operador confere esses dados nos fluxos próprios.
+
+**Decisão técnica** · O navegador envia os arquivos a `POST /api/nfe/preview` e os reenvia com a confirmação a `POST /api/nfe/import`. O servidor relê os arquivos, compara os hashes e as versões, verifica a chave fiscal e aplica as mesmas regras do cadastro manual. A viagem, as cargas e os vínculos são gravados na mesma transação. Se uma nota falhar, a aplicação desfaz o lote e remove os arquivos criados na tentativa. Um reenvio idêntico com o mesmo identificador devolve o resultado anterior. A migração `ImportInvoiceLoads` adiciona campos opcionais e preserva os anexos antigos.
+
 ### NF-e e comprovantes
 
 No **Painel**, selecione placa, viagem e, opcionalmente, uma carga. Cada carga aceita vários documentos. O servidor confere se a carga pertence ao caminhão e à viagem. O limite por arquivo é 10 MiB.
@@ -435,9 +452,11 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Custos | Limites de valores e litros, reenvio simultâneo, comprovantes entre contas, hodômetro, migração e índices ponderados | [Custos de viagem](TruckYard/tests/TruckYard.Tests/CostTests.cs) |
 | Central de pendências | Entregas após o retorno, viagens canceladas, validade da CNH, busca e paginação | [Consultas operacionais](TruckYard/tests/TruckYard.Tests/OperationsQueryTests.cs) |
 | Portaria | Edição de situação e movimentação direta, CNH vencida, peso no limite e liberação das cargas | [Transições do pátio](TruckYard/tests/TruckYard.Tests/YardTransitionTests.cs) |
+| Importação de NF-e | Endereços, pesos parciais, reenvio simultâneo, alterações na viagem, falha na segunda nota e reversão do lote | [API e leitor](TruckYard/tests/TruckYard.Tests/InvoiceImportTests.cs) e [prévia](frontend/src/yard/invoices.test.ts) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
 | Contrato da API | Confirmações incompletas, estados iniciais indevidos, edição simultânea de motorista, manutenção e migração de versões | [Contrato de operações](TruckYard/tests/TruckYard.Tests/OperationContractTests.cs) |
+| Importação de NF-e | Endereços, pesos parciais, reenvio simultâneo, alterações na viagem, falha na segunda nota e reversão do lote | [API e leitor](TruckYard/tests/TruckYard.Tests/InvoiceImportTests.cs) e [prévia](frontend/src/yard/invoices.test.ts) |
 | Concorrência e limites | Duas contas alteram o mesmo cadastro, uma saída chega após o retorno e o login atinge a cota | [Confiabilidade](TruckYard/tests/TruckYard.Tests/ReliabilityTests.cs) |
 | Consultas SQLite | Leituras redundantes, exclusão com vínculos, sentido da rota e histórico acima de dez viagens | [Consultas da frota](TruckYard/tests/TruckYard.Tests/QueryTests.cs) |
 | Monitoramento | Cancelamento pelo cliente, erros registrados em duplicidade e dados privados nos logs | [Métricas da API](TruckYard/tests/TruckYard.Tests/MonitoringTests.cs) |
@@ -513,7 +532,7 @@ python scripts/test_load.py --suggestions --trucks 200 --requests 40 --workers 4
 
 ### Teste de interface
 
-O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. No financeiro, registra o frete, recebe em duas parcelas, confere o CSV e estorna uma despesa. Em Análises, verifica o limite de capacidade, repete a busca, abre o veículo sugerido e confere o acesso de leitura. O teste encerra uma segunda sessão e recupera a conta do gestor. Ao final, valida e restaura uma cópia em outro projeto Compose, confirma o login, recupera a conta administrativa pelo console, altera a senha, verifica o saldo, o resultado e os recebimentos, consulta os documentos e compara o conteúdo de um anexo. As duas instâncias e seus volumes são removidos após o teste.
+O Playwright inicia um projeto Compose com volumes próprios e porta aleatória. Ele cadastra o administrador, um motorista e um caminhão em carregamento, verifica o aviso de placa repetida, importa uma NF-e, anexa dois comprovantes e confere o saldo da entrega parcial após o retorno. Também acompanha a atualização do pátio em um segundo contexto de navegador, valida o menu em tela pequena, a persistência do tema, a navegação sem recarregamento, os filtros dos gráficos e o CSV, conclui uma manutenção, filtra eventos da auditoria e consulta o painel como gestor. No financeiro, registra o frete, recebe em duas parcelas, confere o CSV e estorna uma despesa. Em Análises, verifica o limite de capacidade, repete a busca, abre o veículo sugerido e confere o acesso de leitura. O teste encerra uma segunda sessão e recupera a conta do gestor. Ao final, valida e restaura uma cópia em outro projeto Compose, confirma o login, recupera a conta administrativa pelo console, altera a senha, verifica o saldo, o resultado e os recebimentos, consulta os documentos e compara o conteúdo de um anexo. Na cópia restaurada, testa a prévia de NF-e em tela de 360 px, o preenchimento manual de peso, o limite de capacidade e o download do XML importado. As duas instâncias e seus volumes são removidos após o teste.
 
 O roteiro também testa a busca rápida pelo teclado, a recuperação do foco ao fechar a janela, os atalhos permitidos ao gestor e a ausência de rolagem horizontal na busca e no histórico em larguras de 320, 390 e 768 pixels.
 

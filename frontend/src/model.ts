@@ -86,5 +86,9 @@ export interface Invoice {
   downloadUrl: string;
   cargoId: number | null;
   recipient: string | null;
+  carrier?: string | null;
+  grossKg?: number | null;
+  netKg?: number | null;
+  volumes?: number | null;
   accessKey: string | null;
 }

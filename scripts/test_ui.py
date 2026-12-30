@@ -546,6 +546,39 @@ def check_roles(page, admin_password):
     expect(page.locator(".candidate a")).to_have_count(0)
 
 
+def check_invoice_import(page, url, truck_id):
+    page.goto(url + "/patio.html")
+    page.get_by_role("button", name="Importar NF-e").click()
+    xml = b"""<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+      <infNFe Id="NFe35261212345678000123550010000001241123456788">
+        <ide><mod>55</mod><serie>1</serie><nNF>124</nNF><cDV>8</cDV></ide>
+        <emit><enderEmit><xMun>Campinas</xMun><UF>SP</UF></enderEmit></emit>
+        <entrega><xMun>Itu</xMun><UF>SP</UF></entrega>
+        <det><prod><xProd>Bobinas</xProd></prod></det>
+        <transp><veicTransp><placa>ABC1D23</placa></veicTransp><vol><pesoL>9</pesoL></vol></transp>
+      </infNFe></NFe>"""
+    page.locator("dialog input[type=file]").set_input_files(
+        {"name": "carga.xml", "mimeType": "application/xml", "buffer": xml})
+    review = page.locator("#invoice-review")
+    expect(review.locator("[name=origin]")).to_have_value("Campinas/SP")
+    expect(review.locator("[name=destination]")).to_have_value("Itu/SP")
+    expect(review.locator("[name=description0]")).to_have_value("Bobinas")
+    expect(review.locator("select")).to_have_value(str(truck_id))
+    weight = review.locator("input[type=number]")
+    expect(weight).to_be_empty()
+    expect(review.locator("button[type=submit]")).to_be_disabled()
+    page.set_viewport_size({"width": 360, "height": 720})
+    assert review.evaluate("el => el.scrollWidth <= el.clientWidth")
+    weight.fill("101")
+    expect(review.locator("button[type=submit]")).to_be_disabled()
+    weight.fill("10")
+    submit(page)
+    notes = page.request.get(url + f"/api/nfe/truck/{truck_id}").json()
+    imported = next(item for item in notes if item["fileName"] == "carga.xml")
+    assert imported["tripId"] and imported["cargoId"] and imported["netKg"] == 9
+    assert page.request.get(url + imported["downloadUrl"]).body() == xml
+
+
 def check_restore(browser, project, compose, password):
     archive = compose("exec", "-T", "web", "dotnet", "TruckYard.dll", "backup")
     name = archive.splitlines()[-1].split("/")[-1]
@@ -589,6 +622,7 @@ def check_restore(browser, project, compose, password):
         note = next(item for item in documents if item["fileName"] == "nota-2.pdf")
         assert page.request.get(url + note["downloadUrl"]).body() == b"Anexo de teste 2"
         assert "daily-" in restored("exec", "-T", "web", "ls", "/app/backups")
+        check_invoice_import(page, url, truck["id"])
         restored("exec", "-T", "web", "dotnet", "TruckYard.dll", "healthcheck")
         page.close()
 

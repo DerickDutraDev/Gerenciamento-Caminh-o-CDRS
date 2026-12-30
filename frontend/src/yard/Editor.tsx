@@ -1,3 +1,4 @@
+import { InvoiceImport } from './InvoiceImport';
 import { CargoForm } from './CargoForm';
 import { MovementForm } from './MovementForm';
 import { PlanTrip, UpdateTrip } from './TripForms';
@@ -7,6 +8,8 @@ import type { Actions, Task } from './tasks';
 
 export function Editor({ task, ...actions }: Actions & { task: Task }) {
   switch (task.kind) {
+    case 'import':
+      return <InvoiceImport {...actions} />;
     case 'create':
       return <TruckForm {...actions} />;
     case 'entry':

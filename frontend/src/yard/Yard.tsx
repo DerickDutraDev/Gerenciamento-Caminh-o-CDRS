@@ -106,6 +106,12 @@ export default function Yard() {
           <Refresh updated={updated} refresh={refresh} />
         </div>
         <div className="buttons">
+          {isYard && (
+            <button className="secondary" onClick={() => open({ kind: 'import' })}>
+              <i className="icon parcel" />
+              Importar NF-e
+            </button>
+          )}
           <button id="createTruck" className="secondary" onClick={() => open({ kind: 'create' })}>
             <i className="icon plus" />
             Novo caminhão

@@ -382,6 +382,9 @@ namespace TruckYard.Migrations
                     b.Property<int?>("CargoId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Carrier")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ContentHash")
                         .HasColumnType("TEXT");
 
@@ -391,6 +394,15 @@ namespace TruckYard.Migrations
 
                     b.Property<string>("FilePath")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("GrossKg")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ImportHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("NetKg")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("OperationId")
@@ -407,6 +419,9 @@ namespace TruckYard.Migrations
 
                     b.Property<DateTime>("UploadDate")
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("Volumes")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
