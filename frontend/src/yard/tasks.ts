@@ -4,7 +4,10 @@ export type Task =
   | { kind: 'create' }
   | { kind: 'entry' }
   | { kind: 'import' }
-  | { kind: 'details' | 'movement' | 'edit' | 'plan' | 'cancel' | 'forecast' | 'cargo'; truck: Truck };
+  | {
+      kind: 'details' | 'movement' | 'edit' | 'plan' | 'cancel' | 'forecast' | 'dispatch' | 'cargo';
+      truck: Truck;
+    };
 export type Open = (task: Task) => void;
 export interface Actions {
   close: () => void;

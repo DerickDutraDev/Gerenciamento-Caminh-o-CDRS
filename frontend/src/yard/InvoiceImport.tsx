@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DispatchPanel } from './DispatchPanel';
 import { send } from '../api';
 import { ActionForm, Modal, useAction } from '../shared';
 import { suggestions, totals, type Preview, type PreviewFile } from './invoices';
@@ -63,7 +64,18 @@ function Review({
   const truck = options.find((t) => t.id === selected);
   const trip = truck?.trip;
   const [weights, setWeights] = useState(() => notes.map((f) => f.invoice.weightKg?.toString() ?? ''));
+  const [start, setStart] = useState(origin);
+  const [end, setEnd] = useState(destination);
+  const [stops, setStops] = useState(() => notes.map((f) => f.invoice.destination ?? ''));
   const total = totals(notes, weights);
+  const draft = {
+    origin: trip?.origin ?? start,
+    destination: trip?.destination ?? end,
+    truckId: truck?.id,
+    tripId: trip?.id,
+    plate: notes.find((f) => f.invoice.plate)?.invoice.plate ?? undefined,
+    loads: stops.map((city, index) => ({ destination: city, weightKg: Number(weights[index]) })),
+  };
   const tooHeavy = truck && total.gross > truck.availableKg;
   const mismatch =
     trip &&
@@ -143,7 +155,8 @@ function Review({
             name="origin"
             required
             maxLength={120}
-            defaultValue={trip?.origin ?? origin}
+            value={draft.origin}
+            onChange={(e) => setStart(e.target.value)}
             readOnly={!!trip}
           />
         </label>
@@ -153,16 +166,38 @@ function Review({
             name="destination"
             required
             maxLength={120}
-            defaultValue={trip?.destination ?? destination}
+            value={draft.destination}
+            onChange={(e) => setEnd(e.target.value)}
             readOnly={!!trip}
           />
         </label>
       </div>
+      <details className="dispatch-preview">
+        <summary>Simular rota e custos</summary>
+        {options.length &&
+        total.complete &&
+        draft.origin.trim() &&
+        draft.destination.trim() &&
+        stops.every((city) => city.trim()) ? (
+          <DispatchPanel
+            draft={draft}
+            choose={select}
+            options={options}
+            invoices={notes.map((f) => String(Number(f.invoice.accessKey.slice(25, 34))))}
+          />
+        ) : (
+          <small>
+            Confira a placa e complete origem, destino final, destinos das cargas e pesos para simular.
+          </small>
+        )}
+      </details>
       {notes.map((file, index) => (
         <Load
           key={file.hash}
           file={file}
           index={index}
+          stop={stops[index]}
+          changeStop={(v) => setStops(stops.map((s, i) => (i === index ? v : s)))}
           weight={weights[index]}
           change={(v) => setWeights(weights.map((w, i) => (i === index ? v : w)))}
         />
@@ -175,10 +210,14 @@ function Load({
   file,
   index,
   weight,
+  stop,
+  changeStop,
   change,
 }: {
   file: PreviewFile;
   index: number;
+  stop: string;
+  changeStop: (value: string) => void;
   weight: string;
   change: (value: string) => void;
 }) {
@@ -208,7 +247,13 @@ function Load({
       <div className="invoice-fields">
         <label>
           Destino da carga
-          <input required name={'stop' + index} maxLength={120} defaultValue={i.destination ?? ''} />
+          <input
+            required
+            name={'stop' + index}
+            maxLength={120}
+            value={stop}
+            onChange={(e) => changeStop(e.target.value)}
+          />
         </label>
         <label>
           Peso bruto (kg)

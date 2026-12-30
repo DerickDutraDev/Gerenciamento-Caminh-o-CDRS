@@ -572,11 +572,30 @@ def check_invoice_import(page, url, truck_id):
     weight.fill("101")
     expect(review.locator("button[type=submit]")).to_be_disabled()
     weight.fill("10")
+    review.locator("summary").click()
+    review.get_by_label("Percurso (km)").fill("100")
+    review.get_by_label("Custo (R$/km)").fill("2,50")
+    review.get_by_label("Frete total (R$)").fill("500")
+    review.get_by_role("button", name="Simular rota", exact=True).click()
+    expect(review.locator(".dispatch-result")).to_contain_text("10% ocupado")
+    expect(review.locator(".dispatch-result")).to_contain_text("50%")
+    expect(review.locator(".dispatch-stops")).to_contain_text("Itu/SP")
+    expect(review.locator(".dispatch-stops")).to_contain_text("NF-e 124")
+    assert review.evaluate("el => el.scrollWidth <= el.clientWidth")
+    weight.fill("12")
+    expect(review.locator(".dispatch-result")).to_have_count(0)
+    weight.fill("10")
     submit(page)
     notes = page.request.get(url + f"/api/nfe/truck/{truck_id}").json()
     imported = next(item for item in notes if item["fileName"] == "carga.xml")
     assert imported["tripId"] and imported["cargoId"] and imported["netKg"] == 9
     assert page.request.get(url + imported["downloadUrl"]).body() == xml
+    page.reload()
+    page.locator(".vehicle-name").filter(has_text="ABC1D23").click()
+    page.get_by_role("button", name="Simular rota e custos").click()
+    page.get_by_role("button", name="Simular rota", exact=True).click()
+    expect(page.locator(".dispatch-result")).to_contain_text("10% ocupado")
+    expect(page.locator(".dispatch-result")).to_contain_text("Histórico insuficiente")
 
 
 def check_restore(browser, project, compose, password):
