@@ -48,7 +48,7 @@ def seed(path, count):
             ((i, f"TY{i:06}", i, f"Motorista {i}", i % 5, i % 5 in (1, 2, 3), f"-{i} minutes")
              for i in range(1, count + 1)),
         )
-        db.execute("UPDATE Drivers SET LicenseExpiresOn = date('now', '-1 day') WHERE Id % 5 = 1")
+        db.execute("UPDATE Drivers SET LicenseExpiresOn = date('now', '-7 days') WHERE Id % 5 = 1")
         db.execute("""INSERT INTO Intervals (TruckId, Kind, StartedAt)
                       SELECT Id, 0, LastUpdate FROM Trucks WHERE IsInYard""")
         db.execute("""INSERT INTO Intervals (TruckId, Kind, StartedAt)
