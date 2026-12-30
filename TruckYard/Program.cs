@@ -63,6 +63,7 @@ builder.Services.AddScoped<CostQuery>();
 builder.Services.AddScoped<CostService>();
 builder.Services.AddScoped<FreightService>();
 builder.Services.AddScoped<InsightsQuery>();
+builder.Services.AddScoped<DispatchPlanner>();
 builder.Services.AddScoped<FinanceQuery>();
 builder.Services.AddScoped<TruckService>();
 builder.Services.AddScoped<TripService>();

@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TruckYard.Data;
+using TruckYard.Api;
+using TruckYard.Services;
 using TruckYard.Models;
 
 namespace TruckYard.Controllers;
@@ -12,6 +14,12 @@ public class InsightsController(InsightsQuery query) : ControllerBase
 {
     [HttpGet]
     public Task<OperationalInsights> Report(CancellationToken token) => query.Report(token);
+
+    [HttpPost("plan")]
+    [Authorize(Policy = "Operate")]
+    [RequestSizeLimit(32768)]
+    public Task<IActionResult> Plan(DispatchRequest input, [FromServices] DispatchPlanner planner, CancellationToken token) =>
+        planner.Simulate(input, token).Respond(Ok);
 
     [HttpGet("suggestions")]
     public async Task<IActionResult> Suggestions(decimal weightKg, int? tripId, CancellationToken token)

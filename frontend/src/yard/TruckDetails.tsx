@@ -63,6 +63,11 @@ export function Details({ truck: t, open, close, done }: Actions & { truck: Truc
               <button className="secondary" onClick={choose('forecast')}>
                 Definir retorno
               </button>
+              {t.isInYard && !t.trip.departedAt && t.capacityKg && (
+                <button className="secondary" onClick={choose('dispatch')}>
+                  Simular rota e custos
+                </button>
+              )}
               {!t.trip.departedAt && (
                 <button className="secondary danger" onClick={choose('cancel')}>
                   Cancelar viagem

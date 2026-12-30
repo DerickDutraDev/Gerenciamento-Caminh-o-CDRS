@@ -113,6 +113,38 @@ public sealed class QueryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DispatchUsesOnlyCompletedTripsWithTheSameStopsAndActiveExpenses()
+    {
+        var truck = (await db.Trucks.FindAsync(1))!;
+        truck.Driver = new Driver { Name = "Ana", LicenseExpiresOn = Driver.Today.AddDays(1) };
+        truck.CapacityKg = 500;
+        truck.OdometerKm = 100;
+        truck.NextServiceKm = 400;
+        var now = DateTime.UtcNow;
+        for (var i = 1; i <= 5; i++)
+        {
+            db.Trips.Add(new Trip { Id = i, TruckId = 1, Origin = "Itu", Destination = "Santos",
+                DepartedAt = now.AddDays(-3), CompletedAt = now.AddDays(-1) });
+            db.Cargos.Add(new Cargo { TruckId = 1, TripId = i, Destination = i == 4 ? "Campinas" : "Salto",
+                Description = "Peças", WeightKg = 10, ReleasedAt = now });
+            db.TripExpenses.Add(new TripExpense { TripId = i, Receipt = $"VIA {i}", OperationId = Guid.NewGuid(),
+                Amount = 100 * i, Category = "Toll", RecordedAt = now, ReversedAt = i == 5 ? now : null });
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var service = new DispatchPlanner(db, new InsightsQuery(db));
+        var request = new DispatchRequest("ITU", "Santos", [new("Salto/SP", 5)], Revenue: 400);
+        var plan = (await service.Simulate(request, default)).Value!;
+        Assert.Equal(new DispatchEstimate(200, 200, 50, 3), plan.Estimate);
+        Assert.NotNull(plan.Vehicle);
+        var other = (await service.Simulate(request with { Loads = [new("Campinas", 10)] }, default)).Value!;
+        Assert.Equal(new DispatchEstimate(null, null, null, 1), other.Estimate);
+        var far = (await service.Simulate(request with { RoadKm = 300, CostPerKm = 3 }, default)).Value!;
+        Assert.Null(far.Vehicle);
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
+
+    [Fact]
     public async Task ReferenceRouteMatchesAccentsAndDirectionAndUsesOnlyTheLatestTenTrips()
     {
         var now = DateTime.UtcNow;

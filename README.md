@@ -204,6 +204,23 @@ A prévia sinaliza transportadoras e origens distintas. Os dados fiscais não de
 
 **Decisão técnica** · O navegador envia os arquivos a `POST /api/nfe/preview` e os reenvia com a confirmação a `POST /api/nfe/import`. O servidor relê os arquivos, compara os hashes e as versões, verifica a chave fiscal e aplica as mesmas regras do cadastro manual. A viagem, as cargas e os vínculos são gravados na mesma transação. Se uma nota falhar, a aplicação desfaz o lote e remove os arquivos criados na tentativa. Um reenvio idêntico com o mesmo identificador devolve o resultado anterior. A migração `ImportInvoiceLoads` adiciona campos opcionais e preserva os anexos antigos.
 
+### Simular rota e consolidar cargas
+
+Em **Pátio → Importar NF-e**, complete a origem, o destino final, as entregas e os pesos. Abra **Simular rota e custos**. Deixe o caminhão em branco para receber uma sugestão quando as notas não tiverem placa. Se já houver uma viagem planejada, abra a placa no pátio e escolha **Simular rota e custos** para analisar as cargas registradas antes da saída.
+
+- **Caminhão e ocupação.** A simulação soma a carga atual, inclusive avulsas, e o lote novo. Respeita a placa, a capacidade e a disponibilidade no pátio. Para recomendar um veículo, exige motorista com CNH válida, exclui descarga e manutenção e verifica a próxima revisão quando há quilometragem. Prioriza uma viagem planejada compatível, depois leituras de revisão completas, revisão distante e menor sobra em kg. O operador confirma a escolha.
+- **Consolidação.** Cada parada mostra o peso e as notas novas daquele município. A estimativa de saídas evitáveis compara o lote com o cenário de uma saída por nota a partir da mesma origem. Três notas em uma viagem nova podem evitar duas saídas. Se couberem em uma viagem já planejada, podem evitar três. O cálculo depende de compatibilidade de coleta, carga e horários, que o operador deve verificar.
+- **Sequência sugerida.** A partir da origem, o sistema escolhe o próximo município mais próximo e deixa o destino final para o fim se houver entrega nele. Cada grupo começa em uma parada e inclui as paradas seguintes que ficam até 30 km dela. As distâncias em linha reta entre pontos municipais usam a fórmula de Haversine. O operador deve conferir as estradas, restrições de trânsito e janelas de entrega. Cidades ambíguas exigem a UF, por exemplo `Santa Maria/RS`. Se faltar uma localização ou houver mais de 100 municípios de entrega, a tela lista as cargas sem calcular distâncias.
+- **Custo e resultado.** Informe o percurso rodoviário total previsto e o custo médio por km, ou deixe ambos vazios para consultar o histórico. O frete total informado permite estimar resultado e margem. Com 200 km a R$ 2,75/km e frete de R$ 500, o custo estimado é de R$ 550 e o resultado é negativo em R$ 50, com margem de −10%. O cálculo financeiro nunca usa quilômetros em linha reta nem o valor dos produtos.
+
+**Decisões técnicas**
+
+O endpoint `POST /api/insights/plan` consulta a frota e as despesas no mesmo instante de leitura do SQLite. É uma simulação para operadores e administradores. Nenhum lançamento é gravado e nenhuma capacidade fica reservada. A importação continua relendo o XML e verificando as regras no servidor. Para reavaliar a operação após mudar um campo, simule novamente.
+
+A estimativa histórica considera as 100 viagens mais recentes da mesma origem e destino final, concluídas nos últimos 365 dias. Compara o conjunto de municípios atendidos e calcula a mediana de despesas ativas de até dez viagens com custo positivo. São necessárias ao menos três amostras. A comparação dos extremos usa a mesma regra da busca histórica, ignorando caixa e espaços nas pontas. Fretes e despesas simulados não alteram os indicadores reais.
+
+As coordenadas ficam [no projeto](TruckYard/Data/Geography/Municipalities.csv), com 5.571 registros adaptados da base [Municípios Brasileiros](https://github.com/kelvins/municipios-brasileiros/tree/503e2f70bbf1b4b7ec0b1f68b09086ccc38fe861) de Kelvin S. do Prado, sob [licença MIT](TruckYard/Data/Geography/LICENSE.txt). O cálculo funciona offline e não envia os destinos a serviços externos.
+
 ### NF-e e comprovantes
 
 No **Painel**, selecione placa, viagem e, opcionalmente, uma carga. Cada carga aceita vários documentos. O servidor confere se a carga pertence ao caminhão e à viagem. O limite por arquivo é 10 MiB.
@@ -452,10 +469,12 @@ A estratégia de testes parte dos riscos da operação. A cobertura ajuda a loca
 | Custos | Limites de valores e litros, reenvio simultâneo, comprovantes entre contas, hodômetro, migração e índices ponderados | [Custos de viagem](TruckYard/tests/TruckYard.Tests/CostTests.cs) |
 | Central de pendências | Entregas após o retorno, viagens canceladas, validade da CNH, busca e paginação | [Consultas operacionais](TruckYard/tests/TruckYard.Tests/OperationsQueryTests.cs) |
 | Portaria | Edição de situação e movimentação direta, CNH vencida, peso no limite e liberação das cargas | [Transições do pátio](TruckYard/tests/TruckYard.Tests/YardTransitionTests.cs) |
+| Planejamento | Proximidade, cidades ambíguas, notas agrupadas, ocupação, restrições e margem | [Simulação e API](TruckYard/tests/TruckYard.Tests/DispatchPlannerTests.cs), [histórico](TruckYard/tests/TruckYard.Tests/QueryTests.cs) e [interface](frontend/src/yard/DispatchPanel.test.tsx) |
 | Importação de NF-e | Endereços, pesos parciais, reenvio simultâneo, alterações na viagem, falha na segunda nota e reversão do lote | [API e leitor](TruckYard/tests/TruckYard.Tests/InvoiceImportTests.cs) e [prévia](frontend/src/yard/invoices.test.ts) |
 | Concorrência e limites | Reenvio simultâneo, contas distintas, capacidade acumulada, NF-e repetida e saldo de uma entrega parcial | [Integridade das cargas](TruckYard/tests/TruckYard.Tests/LoadIntegrityTests.cs) e [entregas](TruckYard/tests/TruckYard.Tests/DeliveryTests.cs) |
 | Indicadores | Capacidades diferentes, saídas vazias, períodos sem dados, homônimos, entregas tardias e vínculos históricos ambíguos | [Relatório de expedição](TruckYard/tests/TruckYard.Tests/DispatchReportTests.cs) |
 | Contrato da API | Confirmações incompletas, estados iniciais indevidos, edição simultânea de motorista, manutenção e migração de versões | [Contrato de operações](TruckYard/tests/TruckYard.Tests/OperationContractTests.cs) |
+| Planejamento | Proximidade, cidades ambíguas, notas agrupadas, ocupação, restrições e margem | [Simulação e API](TruckYard/tests/TruckYard.Tests/DispatchPlannerTests.cs), [histórico](TruckYard/tests/TruckYard.Tests/QueryTests.cs) e [interface](frontend/src/yard/DispatchPanel.test.tsx) |
 | Importação de NF-e | Endereços, pesos parciais, reenvio simultâneo, alterações na viagem, falha na segunda nota e reversão do lote | [API e leitor](TruckYard/tests/TruckYard.Tests/InvoiceImportTests.cs) e [prévia](frontend/src/yard/invoices.test.ts) |
 | Concorrência e limites | Duas contas alteram o mesmo cadastro, uma saída chega após o retorno e o login atinge a cota | [Confiabilidade](TruckYard/tests/TruckYard.Tests/ReliabilityTests.cs) |
 | Consultas SQLite | Leituras redundantes, exclusão com vínculos, sentido da rota e histórico acima de dez viagens | [Consultas da frota](TruckYard/tests/TruckYard.Tests/QueryTests.cs) |
