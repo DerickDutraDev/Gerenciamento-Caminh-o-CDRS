@@ -22,6 +22,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Data/Geography/Municipalities.csv" LogicalName="Municipalities.csv" />
+    <Content Include="Data/Geography/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Pages/ui/**/*" CopyToOutputDirectory="PreserveNewest" />
     <Content Remove="tests\**" />
     <Compile Remove="tests\**" />

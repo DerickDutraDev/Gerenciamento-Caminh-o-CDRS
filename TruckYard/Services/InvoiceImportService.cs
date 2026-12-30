@@ -51,23 +51,10 @@ public sealed class InvoiceImportService(AppDbContext db, DocumentService docume
         if (result.Value is not { } batch) return result.Failure!;
         if (await Duplicate(batch) is Failure duplicate) return duplicate;
 
-        var plans = await db.OpenTrips.AsNoTracking().ToDictionaryAsync(t => t.TruckId);
-        var loads = await db.Cargos.Where(c => c.ReleasedAt == null)
-            .Select(c => new { c.TruckId, c.TripId, c.WeightKg }).ToListAsync();
-        var weights = loads.ToLookup(c => c.TruckId);
-        var candidates = new List<Candidate>();
-        var trucks = await db.Trucks.AsNoTracking().Where(t => t.IsInYard && t.CapacityKg != null)
-            .OrderBy(t => t.Plate).ToListAsync();
-        foreach (var truck in trucks)
-        {
-            var trip = plans.GetValueOrDefault(truck.Id);
-            if (trip?.DepartedAt != null || truck.TripPlanningConflict(false) != null) continue;
-            var current = weights[truck.Id].Where(c => c.TripId == null || c.TripId == trip?.Id);
-            var remaining = truck.CapacityKg!.Value - current.Sum(c => c.WeightKg);
-            if (remaining <= 0) continue;
-            candidates.Add(new Candidate(truck.Id, truck.Version, truck.Plate, remaining,
-                trip == null ? null : new PlannedRoute(trip.Id, trip.Version, trip.Origin, trip.Destination)));
-        }
+        var fleet = await db.PlanningFleet(null, CancellationToken.None);
+        var candidates = fleet.Where(v => v.AvailableKg > 0).Select(v =>
+            new Candidate(v.Truck.Id, v.Truck.Version, v.Truck.Plate, v.AvailableKg,
+                v.Trip is { } trip ? new PlannedRoute(trip.Id, trip.Version, trip.Origin, trip.Destination) : null)).ToList();
         return new ImportPreview(batch, candidates);
     }
 

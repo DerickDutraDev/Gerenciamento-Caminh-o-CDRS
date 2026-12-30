@@ -55,14 +55,36 @@ public sealed class InsightsQuery(AppDbContext db)
             .Select(t => new { t.Origin, t.Destination }).SingleOrDefaultAsync(token);
         if (reference == null) return null;
 
-        // O NOCASE nativo do SQLite não normaliza letras acentuadas.
-        var connection = (SqliteConnection)db.Database.GetDbConnection();
-        connection.CreateCollation("TY_STOP", (a, b) => string.CompareOrdinal(Trip.StopKey(a), Trip.StopKey(b)));
-        return await history.Where(t => EF.Functions.Collate(t.Origin, "TY_STOP") == reference.Origin &&
-                EF.Functions.Collate(t.Destination, "TY_STOP") == reference.Destination)
-            .OrderByDescending(t => t.CompletedAt).ThenByDescending(t => t.Id)
+        return await OnRoute(history, reference.Origin, reference.Destination)
             .Select(t => new RouteSample(t.TruckId, t.EndKm - t.StartKm,
                 db.ActiveExpenses.Where(e => e.TripId == t.Id).Sum(e => e.Amount)))
             .ToListAsync(token);
+    }
+
+    private IOrderedQueryable<Trip> OnRoute(IQueryable<Trip> history, string origin, string destination)
+    {
+        var connection = (SqliteConnection)db.Database.GetDbConnection();
+        connection.CreateCollation("TY_STOP", (a, b) => string.CompareOrdinal(Trip.StopKey(a), Trip.StopKey(b)));
+        return history.Where(t => EF.Functions.Collate(t.Origin, "TY_STOP") == origin &&
+                EF.Functions.Collate(t.Destination, "TY_STOP") == destination)
+            .OrderByDescending(t => t.CompletedAt).ThenByDescending(t => t.Id);
+    }
+
+    internal async Task<Sample> ComparableCosts(string origin, string destination,
+        IEnumerable<DeliveryStop> stops, CancellationToken token)
+    {
+        var recent = await OnRoute(Completed(DateTime.UtcNow), origin, destination).Take(100)
+            .Select(t => new
+            {
+                t.Id, Total = db.ActiveExpenses.Where(e => e.TripId == t.Id).Sum(e => e.Amount)
+            }).ToListAsync(token);
+        var ids = recent.Where(t => t.Total > 0).Select(t => t.Id).ToArray();
+        var via = await db.Cargos.Where(c => c.TripId != null && ids.Contains(c.TripId.Value) && c.Destination != null)
+            .Select(c => new { Id = c.TripId!.Value, c.Destination }).ToListAsync(token);
+        var byTrip = via.ToLookup(c => c.Id, c => Municipality.Key(c.Destination!));
+        var end = Municipality.Key(destination);
+        var cities = stops.Select(s => Municipality.Key(s.City)).Append(end).ToHashSet();
+        return Sample.Recent(recent.Where(t => t.Total > 0 && cities.SetEquals(byTrip[t.Id].Append(end)))
+            .Select(t => t.Total));
     }
 }
